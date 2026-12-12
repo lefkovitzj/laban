@@ -63,7 +63,7 @@ def _verify_password(password: str, password_hash: str) -> None:
         raise InvalidCredentialsError from None
 
 
-def _digest(token: str) -> bytes:
+def session_token_digest(token: str) -> bytes:
     return sha256(token.encode()).digest()
 
 
@@ -93,7 +93,7 @@ def sign_in(email: str, password: str, previous_token: str | None) -> tuple[Acco
         expired_sessions = LoginSession.expires_at <= now
         if previous_token:
             expired_sessions = or_(
-                expired_sessions, LoginSession.token_digest == _digest(previous_token)
+                expired_sessions, LoginSession.token_digest == session_token_digest(previous_token)
             )
         session.execute(delete(LoginSession).where(expired_sessions))
         session.execute(
@@ -102,7 +102,9 @@ def sign_in(email: str, password: str, previous_token: str | None) -> tuple[Acco
             )
         )
         session.add(
-            LoginSession(token_digest=_digest(token), account_id=account.id, expires_at=now + SESSION_LIFETIME)
+            LoginSession(
+                token_digest=session_token_digest(token), account_id=account.id, expires_at=now + SESSION_LIFETIME
+            )
         )
     return account, token
 
@@ -110,18 +112,22 @@ def sign_in(email: str, password: str, previous_token: str | None) -> tuple[Acco
 def session_account(token: str | None) -> AccountRecord | None:
     if not token:
         return None
+    return session_account_for_digest(session_token_digest(token))
+
+
+def session_account_for_digest(digest: bytes) -> AccountRecord | None:
     with sessions() as session:
         return session.scalar(
             select(AccountRecord)
             .join(LoginSession, LoginSession.account_id == AccountRecord.id)
-            .where(LoginSession.token_digest == _digest(token), LoginSession.expires_at > datetime.now(UTC))
+            .where(LoginSession.token_digest == digest, LoginSession.expires_at > datetime.now(UTC))
         )
 
 
 def sign_out(token: str | None) -> None:
     if token:
         with sessions.begin() as session:
-            session.execute(delete(LoginSession).where(LoginSession.token_digest == _digest(token)))
+            session.execute(delete(LoginSession).where(LoginSession.token_digest == session_token_digest(token)))
 
 
 def update_account(

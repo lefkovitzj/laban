@@ -9,11 +9,15 @@ from sqlalchemy.exc import OperationalError
 
 from controllers.accounts import router as accounts_router
 from controllers.authentication import router as authentication_router
+from controllers.invitations import invitation_error
+from controllers.invitations import router as invitations_router
 from controllers.projects import project_error
 from controllers.projects import router as projects_router
 from controllers.system import database_error, validation_error
 from controllers.system import router as system_router
 from database import initialize_schema
+from realtime import socket_app
+from services.invitations import InvitationError
 from services.projects import ProjectError
 
 ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
@@ -28,10 +32,13 @@ app = FastAPI(
 app.include_router(accounts_router)
 app.include_router(authentication_router)
 app.include_router(projects_router)
+app.include_router(invitations_router)
 app.include_router(system_router)
+app.mount("/api/socket.io", socket_app)
 app.add_exception_handler(RequestValidationError, validation_error)
 app.add_exception_handler(OperationalError, database_error)
 app.add_exception_handler(ProjectError, project_error)
+app.add_exception_handler(InvitationError, invitation_error)
 
 
 def prepare_development_database() -> None:
