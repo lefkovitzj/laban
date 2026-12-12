@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
-import psycopg
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 from main import app
 
@@ -9,7 +9,7 @@ client = TestClient(app)
 
 
 def test_health_does_not_require_postgresql():
-    with patch("main.psycopg.connect") as connect:
+    with patch("database.engine.connect") as connect:
         response = client.get("/api/health")
 
     assert response.status_code == 200
@@ -18,16 +18,18 @@ def test_health_does_not_require_postgresql():
 
 
 def test_readiness_checks_postgresql():
-    with patch("main.psycopg.connect") as connect:
+    with patch("database.engine.connect") as connect:
         response = client.get("/api/ready")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ready"}
-    connect.return_value.__enter__.return_value.execute.assert_called_once_with("SELECT 1")
+    connection = connect.return_value.__enter__.return_value
+    connection.execute.assert_called_once()
+    assert str(connection.execute.call_args.args[0]) == "SELECT 1"
 
 
 def test_readiness_returns_503_when_postgresql_is_unavailable():
-    with patch("main.psycopg.connect", side_effect=psycopg.OperationalError):
+    with patch("database.engine.connect", side_effect=OperationalError(None, None, OSError())):
         response = client.get("/api/ready")
 
     assert response.status_code == 503

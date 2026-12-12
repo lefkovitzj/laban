@@ -10,7 +10,11 @@ RUN uv sync --locked --no-dev --no-cache
 FROM base
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH="/app/.venv/bin:$PATH"
 COPY --from=dependencies /app/.venv /app/.venv
-COPY main.py ./
+COPY *.py ./
+COPY controllers/ ./controllers/
+COPY models/ ./models/
+COPY services/ ./services/
+COPY views/ ./views/
 
 USER 10001:10001
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "python -m database && exec uvicorn main:app --host 0.0.0.0 --port 8000"]

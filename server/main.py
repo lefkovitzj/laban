@@ -1,5 +1,18 @@
-import psycopg
-from fastapi import FastAPI, HTTPException
+import os
+from pathlib import Path
+
+import uvicorn
+from dotenv import dotenv_values
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import OperationalError
+
+from controllers.accounts import router as accounts_router
+from controllers.system import router as system_router
+from controllers.system import validation_error
+from database import initialize_schema
+
+ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
 
 app = FastAPI(
     title="Laban API",
@@ -8,22 +21,36 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
     swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
 )
+app.include_router(accounts_router)
+app.include_router(system_router)
+app.add_exception_handler(RequestValidationError, validation_error)
 
 
-@app.get("/api/health", summary="Check API liveness")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def prepare_development_database() -> None:
+    config = dotenv_values(ENV_PATH)
+    os.environ.setdefault("PGHOST", "127.0.0.1")
+    os.environ.setdefault("PGPORT", "5432")
+    os.environ.setdefault("PGDATABASE", config.get("POSTGRES_DB") or "laban")
+    os.environ.setdefault("PGUSER", config.get("POSTGRES_USER") or "laban")
+    if password := config.get("POSTGRES_PASSWORD"):
+        os.environ.setdefault("PGPASSWORD", password)
 
-
-@app.get(
-    "/api/ready",
-    summary="Check PostgreSQL readiness",
-    responses={503: {"description": "Database unavailable"}},
-)
-def readiness() -> dict[str, str]:
     try:
-        with psycopg.connect(connect_timeout=3) as connection:
-            connection.execute("SELECT 1")
-    except psycopg.Error as error:
-        raise HTTPException(status_code=503, detail="Database unavailable") from error
-    return {"status": "ready"}
+        initialize_schema()
+    except OperationalError as error:
+        raise SystemExit(
+            f"Could not connect to the development database.\n{error}\n\n"
+            "To start the Compose database from the repo root:\n"
+            "  docker compose up -d --wait db"
+        ) from None
+
+
+def run() -> None:
+    dev_mode = os.getenv("DEV_MODE", "").lower() == "true"
+    if dev_mode:
+        prepare_development_database()
+    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=dev_mode)
+
+
+if __name__ == "__main__":
+    run()
