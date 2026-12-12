@@ -14,7 +14,7 @@ Laban is a self-hosted task tracker for individuals, households, and small compa
 - Publish cards to Google Calendar per board as a one-way, read-only view for calendar subscribers.
 - Recognize and link pasted commit, pull-request, and issue URLs from GitHub, self-hosted Gitea, and Bitbucket. Implement GitHub and Gitea first and include Bitbucket in the first release.
 - Provide a broad REST API for tools such as n8n and an MCP server. Both should support operations such as creating cards, moving them between statuses, and changing assignees, tags, comments, descriptions, and due dates.
-- Run on the owner's homelab using Docker and PostgreSQL, with access over Tailscale. Use React and Tailwind CSS for the frontend and WebSockets or an equivalent for live updates.
+- Run on the owner's homelab using Docker and PostgreSQL, with access over Tailscale. Use React and Tailwind CSS for the frontend and Socket.IO for live updates.
 
 ## Planning decisions
 
