@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import ProjectInvitations from "./ProjectInvitations.jsx";
 import { api } from "./api.js";
 
 function MemberAccess({ member, lastOwner, pending, onRoleChange, onRemove }) {
@@ -37,7 +38,9 @@ function MemberAccess({ member, lastOwner, pending, onRoleChange, onRemove }) {
   );
 }
 
-export default function ProjectSettings({ project, accountId, onProjectUpdated, onAccessRemoved }) {
+export default function ProjectSettings({
+  project, accountId, invitationRevision, membershipRevision, onProjectUpdated, onAccessRemoved,
+}) {
   const [name, setName] = useState(project.name);
   const [renaming, setRenaming] = useState(false);
   const [renameError, setRenameError] = useState("");
@@ -55,7 +58,10 @@ export default function ProjectSettings({ project, accountId, onProjectUpdated, 
     async function loadMembers() {
       try {
         const data = await api(`${path}/members`, { signal: controller.signal });
-        if (!controller.signal.aborted) setMembers(data);
+        if (!controller.signal.aborted) {
+          setMembers(data);
+          setMemberError("");
+        }
       } catch (error) {
         if (!controller.signal.aborted) setMemberError(error.message);
       }
@@ -63,7 +69,7 @@ export default function ProjectSettings({ project, accountId, onProjectUpdated, 
 
     loadMembers();
     return () => controller.abort();
-  }, [path, memberLoadAttempt]);
+  }, [path, memberLoadAttempt, membershipRevision]);
 
   async function saveName(event) {
     event.preventDefault();
@@ -147,6 +153,7 @@ export default function ProjectSettings({ project, accountId, onProjectUpdated, 
           </ul>
         )}
       </section>
+      <ProjectInvitations projectId={project.id} revision={invitationRevision} />
     </div>
   );
 }

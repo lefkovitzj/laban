@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { io } from "socket.io-client";
 
 import Account from "./Account.jsx";
+import InvitationInbox from "./InvitationInbox.jsx";
 import Login from "./Login.jsx";
 import Projects from "./Projects.jsx";
 import Registration from "./Registration.jsx";
@@ -14,6 +16,9 @@ export default function App() {
   const [registeredEmail, setRegisteredEmail] = useState("");
   const [sessionError, setSessionError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
+  const [invitationRevision, setInvitationRevision] = useState(0);
+  const [membershipRevision, setMembershipRevision] = useState(0);
+  const accountId = account?.id;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -46,6 +51,21 @@ export default function App() {
     restoreSession();
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (accountId === undefined) return;
+    const socket = io({ path: "/api/socket.io", autoConnect: false });
+
+    function refresh({ membershipChanged = true } = {}) {
+      setInvitationRevision((current) => current + 1);
+      if (membershipChanged) setMembershipRevision((current) => current + 1);
+    }
+
+    socket.on("connect", refresh);
+    socket.on("invitations:changed", refresh);
+    socket.connect();
+    return () => socket.disconnect();
+  }, [accountId]);
 
   function onRegistered(newAccount) {
     setRegisteredEmail(newAccount.email);
@@ -107,7 +127,16 @@ export default function App() {
         showAccount ? <Account account={account} onSaved={setAccount} /> : (
           <>
             <p className="mt-4">Signed in as {account.display_name}.</p>
-            <Projects key={account.id} accountId={account.id} />
+            <InvitationInbox
+              revision={invitationRevision}
+              onAccepted={() => setMembershipRevision((current) => current + 1)}
+            />
+            <Projects
+              key={account.id}
+              accountId={account.id}
+              invitationRevision={invitationRevision}
+              membershipRevision={membershipRevision}
+            />
           </>
         )
       )}

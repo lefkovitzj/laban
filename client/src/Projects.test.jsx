@@ -13,10 +13,13 @@ afterEach(() => {
 });
 
 test("creates a project and opens its owner settings", async () => {
+  const projects = [];
   const fetchApi = vi.fn().mockImplementation(async (path, options) => {
     if (path === "/api/projects" && options.method === "POST") {
+      projects.push(ownedProject);
       return Response.json(ownedProject, { status: 201 });
     }
+    if (path === "/api/projects") return Response.json(projects);
     if (path === "/api/projects/23/members") return Response.json([owner]);
     return Response.json([]);
   });
@@ -40,7 +43,8 @@ test("creates a project and opens its owner settings", async () => {
 test("switches projects and only shows settings for owners", async () => {
   const memberProject = { id: 24, name: "Team project", role: "member" };
   vi.stubGlobal("fetch", vi.fn().mockImplementation(async (path) => {
-    return path === "/api/projects" ? Response.json([ownedProject, memberProject]) : Response.json([owner]);
+    if (path === "/api/projects") return Response.json([ownedProject, memberProject]);
+    return Response.json(path === "/api/projects/23/members" ? [owner] : []);
   }));
 
   render(<Projects accountId={owner.id} />);
@@ -57,6 +61,7 @@ test("changes a project member's role and confirms access removal", async () => 
   const fetchApi = vi.fn().mockImplementation(async (path) => {
     if (path === "/api/projects") return Response.json([ownedProject]);
     if (path === "/api/projects/23/members") return Response.json([owner, member]);
+    if (path === "/api/projects/23/invitations") return Response.json([]);
     return new Response(null, { status: 204 });
   });
   vi.stubGlobal("fetch", fetchApi);
@@ -82,4 +87,35 @@ test("changes a project member's role and confirms access removal", async () => 
   expect(fetchApi).toHaveBeenCalledWith("/api/projects/23/members/8", expect.objectContaining({
     method: "DELETE",
   }));
+});
+
+test("sends and revokes an invitation from project settings", async () => {
+  let invitations = [];
+  const fetchApi = vi.fn().mockImplementation(async (path, options) => {
+    if (path === "/api/projects") return Response.json([ownedProject]);
+    if (path === "/api/projects/23/members") return Response.json([owner]);
+    if (path === "/api/projects/23/invitations" && options.method === "POST") {
+      invitations = [{ id: 9, recipient_name: "Bob", recipient_email: "bob@example.com" }];
+      return Response.json(invitations[0], { status: 201 });
+    }
+    if (path === "/api/projects/23/invitations") return Response.json(invitations);
+    if (path === "/api/projects/23/invitations/9" && options.method === "DELETE") {
+      invitations = [];
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetchApi);
+
+  render(<Projects accountId={owner.id} />);
+  fireEvent.change(await screen.findByLabelText("Account email"), { target: { value: "bob@example.com" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+  await screen.findByText("bob@example.com");
+  expect(fetchApi).toHaveBeenCalledWith("/api/projects/23/invitations", expect.objectContaining({
+    method: "POST",
+    body: JSON.stringify({ email: "bob@example.com" }),
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "Revoke invitation" }));
+  await screen.findByText("No pending project invitations.");
+  expect(fetchApi).toHaveBeenCalledWith("/api/projects/23/invitations/9", expect.objectContaining({ method: "DELETE" }));
 });

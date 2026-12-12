@@ -7,7 +7,7 @@ function sortProjects(projects) {
   return [...projects].sort((first, second) => first.name.localeCompare(second.name) || first.id - second.id);
 }
 
-export default function Projects({ accountId }) {
+export default function Projects({ accountId, invitationRevision = 0, membershipRevision = 0 }) {
   const [projects, setProjects] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -22,7 +22,10 @@ export default function Projects({ accountId }) {
     async function loadProjects() {
       try {
         const data = await api("/projects", { signal: controller.signal });
-        if (!controller.signal.aborted) setProjects(sortProjects(data));
+        if (!controller.signal.aborted) {
+          setProjects(sortProjects(data));
+          setLoadError("");
+        }
       } catch (error) {
         if (!controller.signal.aborted) setLoadError(error.message);
       }
@@ -30,7 +33,7 @@ export default function Projects({ accountId }) {
 
     loadProjects();
     return () => controller.abort();
-  }, [loadAttempt]);
+  }, [loadAttempt, membershipRevision]);
 
   async function createProject(event) {
     event.preventDefault();
@@ -40,8 +43,9 @@ export default function Projects({ accountId }) {
     setCreating(true);
     try {
       const project = await api("/projects", { method: "POST", data });
-      setProjects((current) => sortProjects([...current, project]));
+      setProjects((current) => sortProjects([...current.filter((entry) => entry.id !== project.id), project]));
       setSelectedId(project.id);
+      setLoadAttempt((current) => current + 1);
       form.reset();
     } catch (error) {
       setCreateError(error.message);
@@ -114,6 +118,8 @@ export default function Projects({ accountId }) {
               key={selected.id}
               project={selected}
               accountId={accountId}
+              invitationRevision={invitationRevision}
+              membershipRevision={membershipRevision}
               onProjectUpdated={updateProject}
               onAccessRemoved={() => removeProject(selected.id)}
             />

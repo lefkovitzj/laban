@@ -1,9 +1,18 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "./App.jsx";
 
+const socket = vi.hoisted(() => ({
+  callbacks: new Map(),
+  connect: vi.fn(),
+  disconnect: vi.fn(),
+  on: vi.fn((event, callback) => socket.callbacks.set(event, callback)),
+}));
+vi.mock("socket.io-client", () => ({ io: () => socket }));
+
 afterEach(() => {
   cleanup();
+  socket.callbacks.clear();
   vi.unstubAllGlobals();
 });
 
@@ -71,6 +80,7 @@ test("signs in and signs out", async () => {
     if (path === "/api/auth/me") return Response.json({ detail: "Sign in to continue." }, { status: 401 });
     if (path === "/api/auth/login") return Response.json({ id: 2, email: "alice@example.com", display_name: "Alice" });
     if (path === "/api/projects") return Response.json([]);
+    if (path === "/api/invitations") return Response.json([]);
     return new Response(null, { status: path === "/api/auth/logout" ? 204 : 200 });
   });
   vi.stubGlobal("fetch", fetchApi);
@@ -101,6 +111,7 @@ test("restores the session and saves account changes", async () => {
       return Response.json({ id: 2, email: "alice@example.com", display_name: "Alice" });
     }
     if (path === "/api/projects") return Response.json([]);
+    if (path === "/api/invitations") return Response.json([]);
     return new Response(null, { status: 200 });
   });
   vi.stubGlobal("fetch", fetchApi);
@@ -119,4 +130,40 @@ test("restores the session and saves account changes", async () => {
     method: "PATCH",
     body: JSON.stringify({ display_name: "Al", email: "new@example.com", current_password: "abc123" }),
   }));
+});
+
+test("refreshes invitations after a Socket.IO event and opens access after acceptance", async () => {
+  let pending = [];
+  let projects = [];
+  const fetchApi = vi.fn().mockImplementation(async (path, options) => {
+    if (path === "/api/auth/me") {
+      return Response.json({ id: 2, email: "alice@example.com", display_name: "Alice" });
+    }
+    if (path === "/api/invitations") return Response.json(pending);
+    if (path === "/api/projects") return Response.json(projects);
+    if (path === "/api/invitations/8" && options.method === "PATCH") {
+      pending = [];
+      projects = [{ id: 23, name: "Shared work", role: "member" }];
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 200 });
+  });
+  vi.stubGlobal("fetch", fetchApi);
+
+  render(<App />);
+  await screen.findByText("No pending invitations.");
+  pending = [{ id: 8, project_id: 23, project_name: "Shared work", inviter_name: "Bob" }];
+  act(() => socket.callbacks.get("connect")());
+  await screen.findByText("Invited by Bob");
+  const inbox = within(screen.getByRole("region", { name: "Invitations" }));
+  fireEvent.click(inbox.getByRole("button", { name: "Accept" }));
+  await screen.findByRole("heading", { name: "Shared work" });
+  expect(fetchApi).toHaveBeenCalledWith("/api/invitations/8", expect.objectContaining({
+    method: "PATCH",
+    body: JSON.stringify({ status: "accepted" }),
+  }));
+  await inbox.findByText("No pending invitations.");
+  pending = [{ id: 9, project_id: 24, project_name: "Another project", inviter_name: "Sam" }];
+  act(() => socket.callbacks.get("invitations:changed")({ membershipChanged: false }));
+  await screen.findByText("Invited by Sam");
 });
