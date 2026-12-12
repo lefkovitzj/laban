@@ -96,20 +96,7 @@ The Compose stack publishes the web port on loopback and stores database data in
 
 ### Local development
 
-Run the API and the Vite development server in separate terminals from the repository root.
-
-```sh
-cd server
-uv run --locked uvicorn main:app --reload
-```
-
-```sh
-cd client
-npm ci
-npm run dev
-```
-
-Open the URL printed by Vite. It proxies `/api/` to `127.0.0.1:8000`, so keep that port available for Uvicorn. The API liveness route works on its own. To use the readiness route, point the API at a reachable PostgreSQL instance with `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, and `PGPASSWORD`.
+See [Local development](DEVELOPMENT.md) for PostgreSQL setup, FastAPI and Vite reload commands, and local checks.
 
 <p align="right"><a href="#readme-top">Back to top</a></p>
 
