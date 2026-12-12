@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "./App.jsx";
 
@@ -35,4 +35,31 @@ test("shows the API as unavailable when the network request fails", async () => 
   render(<App />);
 
   await within(screen.getByRole("status")).findByText("API unavailable");
+});
+
+test("registers a new account directly from the landing page", async () => {
+  const fetchApi = vi.fn().mockImplementation(async (path) => {
+    if (path === "/api/auth/register") return Response.json({ id: 2 }, { status: 201 });
+    return new Response(null, { status: 200 });
+  });
+  vi.stubGlobal("fetch", fetchApi);
+
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Register" }));
+  fireEvent.change(await screen.findByLabelText("Display name"), { target: { value: "Alice" } });
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "alice@example.com" } });
+  const password = screen.getByLabelText("Password");
+  expect(password.minLength).toBe(6);
+  fireEvent.change(password, { target: { value: "abc123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+  await screen.findByText("Account created.");
+  expect(fetchApi).toHaveBeenCalledWith("/api/auth/register", expect.objectContaining({
+    method: "POST",
+    body: JSON.stringify({
+      display_name: "Alice",
+      email: "alice@example.com",
+      password: "abc123",
+    }),
+  }));
 });
