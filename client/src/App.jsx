@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import Account from "./Account.jsx";
 import Login from "./Login.jsx";
+import Projects from "./Projects.jsx";
 import Registration from "./Registration.jsx";
 import { api } from "./api.js";
 
@@ -103,7 +104,12 @@ export default function App() {
         </>
       )}
       {account && (
-        showAccount ? <Account account={account} onSaved={setAccount} /> : <p className="mt-4">Signed in as {account.display_name}.</p>
+        showAccount ? <Account account={account} onSaved={setAccount} /> : (
+          <>
+            <p className="mt-4">Signed in as {account.display_name}.</p>
+            <Projects key={account.id} accountId={account.id} />
+          </>
+        )
       )}
       <a className="mt-6 inline-block font-medium text-slate-900 underline" href="/api/docs">API documentation</a>
     </main>

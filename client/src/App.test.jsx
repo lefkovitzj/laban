@@ -70,6 +70,7 @@ test("signs in and signs out", async () => {
   const fetchApi = vi.fn().mockImplementation(async (path) => {
     if (path === "/api/auth/me") return Response.json({ detail: "Sign in to continue." }, { status: 401 });
     if (path === "/api/auth/login") return Response.json({ id: 2, email: "alice@example.com", display_name: "Alice" });
+    if (path === "/api/projects") return Response.json([]);
     return new Response(null, { status: path === "/api/auth/logout" ? 204 : 200 });
   });
   vi.stubGlobal("fetch", fetchApi);
@@ -99,6 +100,7 @@ test("restores the session and saves account changes", async () => {
     if (path === "/api/auth/me") {
       return Response.json({ id: 2, email: "alice@example.com", display_name: "Alice" });
     }
+    if (path === "/api/projects") return Response.json([]);
     return new Response(null, { status: 200 });
   });
   vi.stubGlobal("fetch", fetchApi);
