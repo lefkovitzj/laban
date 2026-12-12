@@ -1,0 +1,1315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laban — Weekly planner</title>
+<style>
+:root{color-scheme:dark;--base:#161916;--panel:#20241f;--line:#383e34;--text:#f6f4e8;--muted:#b9c0ad;--lime:#daf38a;--radius:13px;font:15px/1.5 system-ui,sans-serif}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--text)}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button,input,select,textarea{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:.55rem .8rem}button:hover{border-color:var(--lime)}:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+header{display:flex;justify-content:space-between;align-items:center;min-height:66px;padding:0 4vw;border-bottom:1px solid var(--line)}.site-actions{display:flex;align-items:center;gap:16px;margin-left:auto}.site-nav{display:flex;align-items:center;gap:10px;margin:0}.logo{font-size:26px;font-weight:850;letter-spacing:-.07em}.logo span{color:var(--lime);margin-right:.45rem}.muted,small{color:var(--muted)}.layout{display:grid;grid-template-columns:215px minmax(0,1fr);min-height:calc(100vh - 132px)}aside{border-right:1px solid var(--line);padding:32px 19px}aside>small{display:block;margin:0 0 12px 8px}aside button{text-align:left;display:block;width:100%;margin-bottom:6px;background:transparent;border-color:transparent}.selected{background:#343e27!important;color:var(--lime);border-color:#536144!important}
+main{padding:clamp(22px,4vw,58px);max-width:1500px;width:100%;margin:auto;margin-top:0}.hero{border:1px solid var(--line);border-radius:19px;padding:clamp(20px,4vw,43px);background:radial-gradient(ellipse at 100% 10%,#465334 0%,transparent 62%),#222a20;display:flex;align-items:end;justify-content:space-between;gap:15px}.hero[data-theme="slate"]{background:radial-gradient(ellipse at 100% 10%,#465c75 0%,transparent 65%),#202932}
+.hero[data-theme="clay"]{background:radial-gradient(ellipse at 100% 10%,#744b3f 0%,transparent 65%),#302725}
+.filters{margin-bottom:16px}.filters summary{cursor:pointer;margin-bottom:8px}.filters form{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;align-items:end}.filters input,.filters select{width:100%;min-width:0}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}.metric{border:1px solid var(--line);padding:14px;border-radius:10px}.metric strong{display:block;font-size:28px}.calendar{display:grid;grid-template-columns:repeat(7,minmax(85px,1fr));min-width:595px}.calendar>div{padding:7px;border:1px solid var(--line);min-height:63px;overflow-wrap:anywhere}.calendar .weekday{min-height:0;color:var(--muted)}.calendar button{display:block;font-size:12px;padding:3px;margin:3px 0;width:100%;text-align:left}.scroll-view{overflow-x:auto}.timeline-row{display:grid;grid-template-columns:minmax(110px,1fr) 3fr;gap:10px;align-items:center;margin:10px 0}.timeline-track{height:26px;border-radius:5px;background:var(--panel);position:relative}.timeline-bar{height:100%;position:absolute;background:var(--lime);color:#1d2511;white-space:nowrap;border-radius:5px;min-width:3px}.scrum-group{margin-bottom:16px}
+.settings-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px}.settings-form label{flex:1;min-width:185px}.settings-layout{display:grid;gap:14px}.members{padding:0;list-style:none}.members li{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.hero p{margin:0}.hero h1{font-size:clamp(32px,5.1vw,68px);line-height:1.05;letter-spacing:-.06em;margin:.2em 0}.primary{background:var(--lime);color:#1d2511;border-color:var(--lime);font-weight:750;white-space:nowrap}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:25px 0 20px}nav button{background:transparent;border-color:transparent}.board{display:grid;grid-template-columns:repeat(var(--column-count,3),minmax(175px,1fr));gap:13px;overflow-x:auto}.column,.surface{background:#1a1e19;border:1px solid var(--line);border-radius:var(--radius);padding:13px;min-width:0}.column h2{font-size:15px;margin:4px 0 14px;display:flex;justify-content:space-between;align-items:center}.column.over{border-color:var(--lime)}.card{display:block;text-align:left;width:100%;padding:14px;margin-bottom:8px;border-radius:10px;overflow-wrap:anywhere}.card strong{display:block;font-size:15px;margin:7px 0}.card small{display:block}.label{display:inline-block;padding:2px 7px;background:#38432d;color:var(--lime);border-radius:5px;font-size:11px}.add{width:100%;background:transparent;border-style:dashed;color:var(--muted)}.row{display:flex;gap:8px;align-items:center;margin-top:8px}.row .card{margin:0;flex:1}.surface{padding:20px}.surface h2{margin-top:0}.empty{color:var(--muted);padding:6px}.retro{display:grid;gap:14px;max-width:650px}label{display:grid;gap:5px}label.check{display:flex;align-items:center;gap:7px}textarea{resize:vertical}dialog{width:min(92vw,490px);border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:22px}dialog::backdrop{background:#0009}dialog{max-height:90vh;overflow:auto}dialog form{display:grid;gap:12px}#shortcut-list{display:grid;grid-template-columns:max-content 1fr;gap:5px 13px}#shortcut-list dd{margin:0}kbd{font:inherit;color:var(--lime)}#card-comments p{overflow-wrap:anywhere;white-space:pre-wrap}dialog h2{margin:0}dialog input,dialog select,dialog textarea,.retro textarea{background:var(--base)}.actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:end}.danger{color:#ffb0a1;margin-right:auto}
+footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px 24px;min-height:66px;padding:14px 4vw;border-top:1px solid var(--line);color:var(--muted);font-size:14px}.footer-links{display:flex;flex-wrap:wrap;gap:18px}.footer-links a{color:var(--lime);text-underline-offset:3px}
+@media(max-width:840px){.layout{grid-template-columns:1fr}aside{border:0;padding:12px 5vw 0;display:flex;gap:6px;flex-wrap:wrap}aside>small{display:none}aside button{width:auto;margin:0}.board{gap:8px}.column{padding:8px}.card{padding:10px}}
+@media(max-width:620px){#storage-status{display:none}main{padding:17px 5vw}.board{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}.column{flex:0 0 83%;scroll-snap-align:start}.hero{align-items:start;flex-direction:column}.hero h1{font-size:42px}header{padding:0 5vw}.row{flex-wrap:wrap}.row .card{min-width:100%}}
+#projects{display:grid;gap:8px;margin:0;width:100%}
+#projects summary{cursor:pointer;padding:7px 8px;border-radius:8px;overflow-wrap:anywhere}
+#projects summary:hover{background:var(--panel)}
+#projects button{margin:0;padding:5px 8px;white-space:normal}
+.project-links{margin:5px 0 4px 10px;padding-left:7px;border-left:1px solid var(--line)}
+.other-boards{margin-top:7px;padding-top:6px;border-top:1px solid var(--line);font-size:13px}
+.other-boards .empty{display:block}
+.rollover-switch{grid-column:1/-1;gap:10px!important}
+.rollover-switch input{appearance:none;width:42px;height:24px;margin:0;flex:none;border:1px solid var(--muted);border-radius:999px;background:var(--base);padding:0;cursor:pointer}
+.rollover-switch input::before{content:"";display:block;width:16px;height:16px;margin:3px;background:var(--muted);border-radius:50%}
+.rollover-switch input:checked{background:var(--lime);border-color:var(--lime)}
+.rollover-switch input:checked::before{transform:translateX(17px);background:var(--base)}
+@media(max-width:840px){#projects{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));align-items:start}}
+.column-creator{margin-top:12px}.column-creator summary{cursor:pointer;width:max-content}.column-creator form{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-top:10px}.column-creator [role="status"]{margin:8px 0 0}
+.column-settings details{padding:8px 0}.column-settings summary{cursor:pointer}.column-settings form{margin-top:8px}.column-settings + div{margin-bottom:14px}
+.metric small{display:block;margin-top:4px;font-size:12px}
+.card-tags{display:flex;flex-wrap:wrap;gap:4px}
+</style>
+</head>
+<body>
+<header><div class="logo"><span aria-hidden="true">◈</span>laban</div><div class="site-actions"><small id="storage-status">Design preview · Local workspace</small><nav class="site-nav" aria-label="Site navigation"><button type="button" id="account-tab" aria-pressed="false">Account</button></nav></div></header>
+<div class="layout">
+<aside aria-label="Projects"><small>PROJECTS</small><nav id="projects" aria-label="Project navigation"></nav></aside>
+<main>
+<section class="hero">
+<div><p id="project-name" class="muted"></p><h1 id="board-title">Weekly sprint</h1><p id="dates" class="muted"></p></div>
+<button type="button" class="primary" id="new-card">+ New card</button>
+</section>
+<nav id="views" aria-label="Workspace views"></nav>
+<details class="surface filters" id="filter-panel">
+<summary>Filter cards <small id="filter-count"></small></summary>
+<form id="card-filters">
+<label>Search<input name="search" type="search" placeholder="Title or description"></label>
+<label>Attachments<select name="attachments"><option value="">Any</option><option value="with">Has attachment</option><option value="without">No attachment</option></select></label>
+<label>Due date<select name="dueMode"><option value="">Any date</option><option value="before">Before</option><option value="after">After</option><option value="on">On</option><option value="none">No due date</option></select></label>
+<label id="filter-date-label" hidden>Compare with<input name="dueDate" type="date"></label>
+<label>Assignee<input name="assignee" type="search" placeholder="Name or email"></label>
+<label>Tags<input name="tags" type="search" placeholder="e.g. Home, Errands" aria-describedby="tag-filter-help"><small id="tag-filter-help">Match all comma-separated tags</small></label>
+<label>Status<select name="status"><option value="">Any</option><option>To do</option><option>In progress</option><option>Done</option><option>Backlog</option></select></label>
+<label>Recurrence<select name="repeat"><option value="">Any</option><option value="yes">Repeating</option><option value="no">One-time</option></select></label>
+<button type="reset">Clear filters</button>
+</form>
+</details>
+<section id="content" aria-label="Workspace"></section>
+</main>
+</div>
+<footer>
+  <span>Credits · Laban project</span>
+  <div class="footer-links">
+    <span>GitHub · TBD</span>
+    <a href="./docs/">Project docs &amp; how-to</a>
+  </div>
+</footer>
+<dialog id="editor">
+<form id="card-form">
+<h2 id="editor-title">New card</h2>
+<label>Title<input name="title" required maxlength="120"></label>
+<label>Description<textarea name="description" rows="3"></textarea></label>
+<label>Status<select name="status"><option>To do</option><option>In progress</option><option>Done</option><option>Backlog</option></select></label>
+<label>Start date<input name="start" type="date"></label>
+<label>Due date<input name="due" type="date"></label>
+<label>Tags<input name="tags" placeholder="e.g. Home, Errands" aria-describedby="tag-editor-help"><small id="tag-editor-help">Separate tags with commas</small></label>
+<label>Assignee<input name="assignee" maxlength="100"></label>
+<label>Attachment link<input name="attachment" type="url" placeholder="https://"></label>
+<section id="card-comments" aria-label="Comments" hidden></section>
+<label>Add comment<textarea name="comment" rows="2" maxlength="1000"></textarea></label>
+<div class="settings-form">
+<label>Card frequency<input name="frequency" type="number" min="1" max="999" step="1" placeholder="No repeat"></label>
+<label>Unit<select name="frequencyUnit"><option value="days">Days</option><option value="months">Months</option></select></label>
+</div>
+<div class="actions"><button id="delete-card" type="button" class="danger">Delete</button><button id="cancel" type="button">Cancel</button><button class="primary" type="submit">Save card</button></div>
+</form>
+</dialog>
+<dialog id="shortcut-guide" aria-labelledby="shortcut-title">
+<h2 id="shortcut-title">Board shortcuts</h2>
+<p>Focus or point at a card to use its shortcuts.</p>
+<dl id="shortcut-list"></dl>
+<form method="dialog"><button type="submit">Close</button></form>
+</dialog>
+<script>
+const projectNames = ['Daily Life', 'Homelab', 'Side Projects'];
+const defaultColumns = ['To do', 'In progress', 'Done'];
+
+function boardColumns(board) {
+  return board.columns ?? defaultColumns;
+}
+
+function completionColumn(board) {
+  return 'completionColumn' in board ? board.completionColumn : 'Done';
+}
+
+function firstOpenColumn(board) {
+  return boardColumns(board).find(name => name !== completionColumn(board)) ?? 'Backlog';
+}
+
+function columnNameError(input, columns) {
+  const name = input.value.trim();
+  const taken = [...columns, 'Backlog'].some(column => column.toLowerCase() === name.toLowerCase());
+  input.setCustomValidity(!name ? 'Enter a column name.' : taken ? 'That name is already in use.' : '');
+  return input.reportValidity() ? name : null;
+}
+
+function setStatusOptions(select, names, includeAny = false) {
+  const previous = select.value;
+  const values = includeAny ? ['', ...names, 'Backlog'] : [...names, 'Backlog'];
+  if (select.options.length === values.length &&
+      values.every((value, index) => select.options[index].value === value)) return;
+  const options = [...names, 'Backlog'].map(name => node('option', name));
+  if (includeAny) {
+    const any = node('option', 'Any');
+    any.value = '';
+    options.unshift(any);
+  }
+  select.replaceChildren(...options);
+  if (Array.from(select.options).some(option => option.value === previous)) select.value = previous;
+}
+const views = ['Kanban', 'Scrum', 'Calendar', 'Timeline', 'Stats', 'Board settings'];
+const projectPages = ['Settings', 'Backlog', 'Retro'];
+let retroKey = '';
+const optionalViews = ['Calendar', 'Timeline'];
+let calendarOffset = 0;
+const themes = [['olive', 'Olive'], ['slate', 'Slate'], ['clay', 'Clay']];
+const prompts = ['What went well?', 'What got in the way?', 'What will you change?'];
+const storageKey = 'laban-prototype-v1';
+const accountKey = storageKey + '-account';
+let account = {name:'', email:''};
+const projectButtons = document.querySelector('#projects');
+const viewButtons = document.querySelector('#views');
+const content = document.querySelector('#content');
+const editor = document.querySelector('#editor');
+const shortcutGuide = document.querySelector('#shortcut-guide');
+const editorShortcuts = {
+  e:['title', 'Edit title'],
+  d:['description', 'Edit description'],
+  t:['tags', 'Add or edit tags'],
+  c:['comment', 'Add comment'],
+  u:['due', 'Set due date'],
+  g:['start', 'Set start date'],
+  a:['assignee', 'Change assignee'],
+  l:['attachment', 'Add or edit attachment link'],
+  r:['frequency', 'Set card frequency'],
+  s:['status', 'Change status']
+};
+const shortcutRows = [
+  ['?', 'Show shortcuts'], ['N', 'New card'], ['/', 'Search cards'],
+  ['← / →', 'Move card to adjacent column'], ['↑ / ↓', 'Focus previous or next card'],
+  ...Object.entries(editorShortcuts).map(([key, [, label]]) => [key.toUpperCase(), label]),
+  ['X', 'Mark complete'], ['B', 'Move to backlog'], ['Delete', 'Delete card'],
+  ['Ctrl/⌘ + Enter', 'Save card edits'], ['Esc', 'Cancel edits or close guide']
+];
+for (const [key, label] of shortcutRows) {
+  const term = node('dt');
+  term.append(node('kbd', key));
+  document.querySelector('#shortcut-list').append(term, node('dd', label));
+}
+const form = document.querySelector('#card-form');
+const fields = form.elements;
+const filters = document.querySelector('#card-filters');
+const filterPanel = document.querySelector('#filter-panel');
+const filterDateLabel = document.querySelector('#filter-date-label');
+const dateLabel = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric'});
+const dateKey = date => date.toLocaleDateString('sv-SE');
+let archiveKey = '';
+
+function advanceDate(key, frequency) {
+  const date = new Date(key + 'T12:00:00');
+  if (frequency.unit === 'days') {
+    date.setDate(date.getDate() + frequency.length);
+  } else {
+    const day = date.getDate();
+    date.setDate(1);
+    date.setMonth(date.getMonth() + frequency.length);
+    const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    date.setDate(Math.min(day, lastDay));
+  }
+  return dateKey(date);
+}
+
+function showDate(key) {
+  return dateLabel.format(new Date(key + 'T12:00:00'));
+}
+
+function readFrequency(input, unit) {
+  return input.value ? {length: input.valueAsNumber, unit: unit.value} : null;
+}
+
+function showFrequency(frequency) {
+  const {length, unit} = frequency;
+  return length + ' ' + (length === 1 ? unit.slice(0, -1) : unit);
+}
+
+let project = projectNames[0];
+let view = views[0];
+let accountOpen = false;
+const accountTab = document.querySelector('#account-tab');
+let editingId = null;
+
+function cardTags(card) {
+  return card?.tags ?? (card?.tag ? [card.tag] : []);
+}
+
+function parseTags(input) {
+  const tags = new Map();
+  for (const part of input.split(',')) {
+    const name = part.trim();
+    const key = name.toLowerCase();
+    if (name && !tags.has(key)) tags.set(key, name);
+  }
+  return [...tags.values()];
+}
+
+function makeCard(title, status, tag) {
+  return {id: crypto.randomUUID(), title, status, tags:tag ? [tag] : [], description:'', due:'', frequency:null, ready:false, createdOn:dateKey(new Date())};
+}
+
+const initial = {
+  'Daily Life': {cards:[
+    {...makeCard('Plan next week’s meals', 'To do', 'Home'), frequency:{length:7, unit:'days'}},
+    {...makeCard('Book dentist appointment', 'To do', 'Errands'),
+      start:dateKey(new Date()), due:advanceDate(dateKey(new Date()), {length:3, unit:'days'}), assignee:'Alex'},
+    {...makeCard('Review monthly budget', 'In progress', 'Finance'),
+      due:advanceDate(dateKey(new Date()), {length:2, unit:'days'}), assignee:'Jordan'},
+    makeCard('Pick up library holds', 'Done', 'Errands'),
+    makeCard('Sort the hallway closet', 'Backlog', 'Home')
+  ], retro:[]},
+  'Homelab': {cards:[
+    makeCard('Set up NAS backups', 'In progress', 'Storage'),
+    makeCard('Rotate Gitea backups', 'To do', 'Infrastructure')
+  ], retro:[]},
+  'Side Projects': {cards:[makeCard('Draft project estimate', 'To do', 'Planning')], retro:[]}
+};
+let workspace = initial;
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey));
+  if (saved) workspace = saved;
+  account = JSON.parse(localStorage.getItem(accountKey)) ?? account;
+} catch {
+  workspace = initial;
+}
+
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(workspace));
+  } catch {
+    document.querySelector('#storage-status').textContent = 'Design preview · Changes in memory';
+  }
+}
+
+function updateSchedules(data) {
+  const today = dateKey(new Date());
+  let changed = false;
+  if (!('frequency' in data)) {
+    data.frequency = data.mode === 'weekly' || (data.week && data.mode !== 'stable')
+      ? {length:7, unit:'days'} : null;
+    data.boardStart = data.week ?? today;
+    changed = true;
+  }
+  const frequency = data.frequency;
+  if (frequency && advanceDate(data.boardStart, frequency) <= today) {
+    const archives = data.archives ??= {};
+    const nextStart = advanceDate(data.boardStart, frequency);
+    archives[data.boardStart] = {
+      columns: [...boardColumns(data)],
+      completionColumn: completionColumn(data),
+      boardStart: data.boardStart,
+      boardStartRecorded: true,
+      cards: data.cards.filter(card => card.status !== 'Backlog' &&
+      (!card.completedOn || card.completedOn >= data.boardStart)).map(card => ({...card})),
+      retro: [...data.retro],
+      nextStart
+    };
+    data.cards = data.cards.filter(card => card.status !== completionColumn(data) || card.frequency || card.recurring);
+    data.boardStart = nextStart;
+    while (advanceDate(data.boardStart, frequency) <= today) {
+      data.boardStart = advanceDate(data.boardStart, frequency);
+    }
+    data.retro = [];
+    for (const card of data.cards) {
+      if (card.status !== 'Backlog' && card.status !== completionColumn(data)) {
+        card.carriedInto = data.boardStart;
+      }
+    }
+    changed = true;
+  }
+  for (const card of [...data.cards]) {
+    if (!('frequency' in card)) {
+      card.frequency = card.recurring ? {length:7, unit:'days'} : null;
+      changed = true;
+    }
+    if (card.status !== completionColumn(data) || !card.frequency || card.repeated) continue;
+    if (!card.completedOn) {
+      card.completedOn = today;
+      changed = true;
+    }
+    const nextDate = advanceDate(card.completedOn, card.frequency);
+    if (nextDate > today) continue;
+    card.repeated = true;
+    data.cards.push({...card, id:crypto.randomUUID(), status:firstOpenColumn(data),
+      due:card.due ? nextDate : '', createdOn:today, flowStartedOn:null, carriedInto:null, completedOn:null, repeated:false});
+    changed = true;
+  }
+  if (frequency) {
+    const remaining = data.cards.filter(card => card.status !== completionColumn(data) || !card.repeated || card.completedOn >= data.boardStart);
+    if (remaining.length !== data.cards.length) {
+      data.cards = remaining;
+      changed = true;
+    }
+  }
+  if (changed) save();
+}
+
+function isActiveColumn(board, status) {
+  const columns = boardColumns(board);
+  return columns.includes(status) && status !== firstOpenColumn(board) && status !== completionColumn(board);
+}
+
+function setStatus(card, status, board = workspace[project]) {
+  if (card.status === status) return;
+  card.status = status;
+  const today = dateKey(new Date());
+  if (isActiveColumn(board, status)) card.flowStartedOn ??= today;
+  card.completedOn = status === completionColumn(board) ? today : null;
+  card.repeated = false;
+}
+
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function button(text, action, className) {
+  const element = node('button', text, className);
+  element.type = 'button';
+  element.addEventListener('click', action);
+  return element;
+}
+
+function openEditor(card, status = firstOpenColumn(workspace[project]), focusField = 'title') {
+  editingId = card?.id ?? null;
+  form.reset();
+  document.querySelector('#editor-title').textContent = card ? 'Edit card' : 'New card';
+  document.querySelector('#delete-card').hidden = !card;
+  setStatusOptions(fields.status, boardColumns(workspace[project]));
+  fields.status.value = card?.status ?? status;
+  fields.tags.value = cardTags(card).join(', ');
+  for (const field of ['title', 'description', 'start', 'due', 'assignee', 'attachment']) fields[field].value = card?.[field] ?? '';
+  fields.frequency.value = card?.frequency?.length ?? '';
+  fields.frequencyUnit.value = card?.frequency?.unit ?? 'days';
+  editor.showModal();
+  const comments = document.querySelector('#card-comments');
+  comments.replaceChildren();
+  for (const comment of card?.comments ?? []) {
+    comments.append(node('p', comment.text), node('small', comment.author));
+  }
+  comments.hidden = !comments.children.length;
+  fields[focusField].focus();
+}
+
+function renderCard(card, readOnly = false) {
+  const element = button('', () => openEditor(card), 'card');
+  const tags = cardTags(card);
+  if (tags.length) {
+    const badges = node('span', '', 'card-tags');
+    for (const tag of tags) badges.append(node('span', tag, 'label'));
+    element.append(badges);
+  }
+  element.append(node('strong', card.title));
+  const details = [];
+  if (card.frequency) details.push('↻ Every ' + showFrequency(card.frequency));
+  if (card.assignee) details.push(card.assignee);
+  if (card.attachment) details.push('Attachment');
+  if (card.due) details.push(dateLabel.format(new Date(card.due + 'T12:00:00')));
+  if (details.length) element.append(node('small', details.join(' · ')));
+  element.disabled = readOnly;
+  element.dataset.cardId = card.id;
+  element.draggable = !readOnly && view === 'Kanban';
+  element.addEventListener('dragstart', event => event.dataTransfer.setData('text/plain', card.id));
+  return element;
+}
+
+function renderColumnCreator(data) {
+  const disclosure = node('details', '', 'column-creator');
+  const summary = node('summary', '+ Add column');
+  const form = node('form');
+  const label = node('label', 'Column name');
+  const input = node('input');
+  input.required = true;
+  input.maxLength = 50;
+  label.append(input);
+  const submit = node('button', 'Add column', 'primary');
+  submit.type = 'submit';
+  const feedback = node('p', '', 'muted');
+  feedback.setAttribute('role', 'status');
+  input.addEventListener('input', () => input.setCustomValidity(''));
+  disclosure.addEventListener('toggle', () => {
+    if (disclosure.open) input.focus();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const columns = boardColumns(data);
+    const name = columnNameError(input, columns);
+    if (!name) return;
+    data.columns = [...columns, name];
+    save();
+    render();
+    const replacement = content.querySelector('.column-creator');
+    replacement.querySelector('summary').focus();
+    replacement.parentElement.querySelector('[role="status"]').textContent = 'Added column ' + name + '.';
+  });
+  form.append(label, submit);
+  disclosure.append(summary, form);
+  const container = node('div');
+  container.append(disclosure, feedback);
+  return container;
+}
+
+function renderBoardSettings(data) {
+  const panel = node('section', '', 'surface');
+  const columns = boardColumns(data);
+  const list = node('ol', '', 'column-settings');
+  for (const [index, column] of columns.entries()) {
+    const row = node('li');
+    const details = node('details');
+    const count = data.cards.filter(card => card.status === column).length;
+    const summary = node('summary', column + ' · ' + count + (count === 1 ? ' card' : ' cards'));
+    details.append(summary);
+
+    const rename = node('form', '', 'settings-form');
+    const label = node('label', 'Column name');
+    const input = node('input');
+    input.value = column;
+    input.required = true;
+    input.maxLength = 50;
+    input.addEventListener('input', () => input.setCustomValidity(''));
+    label.append(input);
+    const saveName = node('button', 'Save name');
+    saveName.type = 'submit';
+    rename.append(label, saveName);
+    rename.addEventListener('submit', event => {
+      event.preventDefault();
+      const name = columnNameError(input, columns.filter(item => item !== column));
+      if (!name || name === column) return;
+      if (completionColumn(data) === column) data.completionColumn = name;
+      for (const card of data.cards) if (card.status === column) card.status = name;
+      data.columns = columns.map((item, position) => position === index ? name : item);
+      if (filters.elements.status.value === column) {
+        setStatusOptions(filters.elements.status, data.columns, true);
+        filters.elements.status.value = name;
+      }
+      save();
+      render();
+    });
+    details.append(rename);
+
+    const move = (offset) => {
+      const reordered = [...columns];
+      [reordered[index], reordered[index + offset]] = [reordered[index + offset], reordered[index]];
+      data.columns = reordered;
+      save();
+      render();
+    };
+    const earlier = button('Move up', () => move(-1));
+    earlier.disabled = index === 0;
+    const later = button('Move down', () => move(1));
+    later.disabled = index === columns.length - 1;
+    const order = node('div', '', 'row');
+    order.append(earlier, later);
+    details.append(order);
+
+    if (columns.length > 1) {
+      const removal = node('form', '', 'settings-form');
+      const remaining = columns.filter(item => item !== column);
+      const destination = node('select');
+      if (count) {
+        const moveLabel = node('label', 'Move cards to');
+        destination.required = true;
+        const placeholder = node('option', 'Choose a destination');
+        placeholder.value = '';
+        destination.append(placeholder, ...[...remaining, 'Backlog'].map(name => node('option', name)));
+        moveLabel.append(destination);
+        removal.append(moveLabel);
+      }
+      const remove = node('button', 'Delete column', 'danger');
+      remove.type = 'submit';
+      removal.append(remove);
+      removal.addEventListener('submit', event => {
+        event.preventDefault();
+        const action = 'Delete ' + column + '?' + (count ? ' Move its cards to ' + destination.value + '.' : '');
+        if (!confirm(action)) return;
+        if (completionColumn(data) === column) data.completionColumn = null;
+        for (const card of data.cards) if (card.status === column) setStatus(card, destination.value, data);
+        data.columns = remaining;
+        save();
+        render();
+      });
+      details.append(removal);
+    }
+    row.append(details);
+    list.append(row);
+  }
+
+  const completeLabel = node('label', 'Completion column');
+  const complete = node('select');
+  const none = node('option', 'None');
+  none.value = '';
+  complete.append(none, ...columns.map(name => node('option', name)));
+  complete.value = completionColumn(data) ?? '';
+  complete.addEventListener('change', () => {
+    const previous = completionColumn(data);
+    data.completionColumn = complete.value || null;
+    const today = dateKey(new Date());
+    for (const card of data.cards) {
+      if (card.status !== previous && card.status !== data.completionColumn) continue;
+      card.completedOn = card.status === data.completionColumn ? today : null;
+      card.repeated = false;
+    }
+    save();
+  });
+  completeLabel.append(complete);
+  panel.append(node('h2', 'Board columns'), list, renderColumnCreator(data), completeLabel);
+  return panel;
+}
+
+function renderBoard(cards, columns, readOnly = false) {
+  const board = node('div', '', 'board');
+  board.style.setProperty('--column-count', String(columns.length));
+  for (const status of columns) {
+    const column = node('section', '', 'column');
+    const matching = cards.filter(card => card.status === status);
+    const heading = node('h2', status);
+    heading.append(node('small', String(matching.length)));
+    column.append(heading, ...matching.map(card => renderCard(card, readOnly)));
+    if (readOnly) {
+      board.append(column);
+      continue;
+    }
+    column.append(button('+ Add card', () => openEditor(null, status), 'add'));
+    column.addEventListener('dragover', event => {
+      event.preventDefault();
+      column.classList.add('over');
+    });
+    column.addEventListener('dragleave', event => {
+      if (!column.contains(event.relatedTarget)) column.classList.remove('over');
+    });
+    column.addEventListener('drop', event => {
+      event.preventDefault();
+      column.classList.remove('over');
+      const card = workspace[project].cards.find(item => item.id === event.dataTransfer.getData('text/plain'));
+      if (card && card.status !== status) {
+        setStatus(card, status);
+        save();
+        render();
+      }
+    });
+    board.append(column);
+  }
+  return board;
+}
+
+function renderBacklog(cards, matches) {
+  const panel = node('div', '', 'surface');
+  const backlog = cards.filter(card => card.status === 'Backlog');
+  panel.append(button('+ Add to backlog', () => openEditor(null, 'Backlog')));
+  if (!backlog.some(matches)) panel.append(node('p', 'No matching backlog cards.', 'empty'));
+  backlog.forEach((card, index) => {
+    if (!matches(card)) return;
+    const row = node('div', '', 'row');
+    const moveUp = button('↑', () => {
+      const current = cards.indexOf(card);
+      const previous = cards.indexOf(backlog[index - 1]);
+      [cards[current], cards[previous]] = [cards[previous], cards[current]];
+      save();
+      render();
+    });
+    moveUp.disabled = index === 0;
+    moveUp.setAttribute('aria-label', 'Move ' + card.title + ' up');
+    const ready = button(card.ready ? 'Ready ✓' : 'Mark ready', () => {
+      card.ready = !card.ready;
+      save();
+      render();
+    });
+    ready.setAttribute('aria-pressed', String(card.ready));
+    row.append(renderCard(card), moveUp, ready, button('Add to sprint', () => {
+      setStatus(card, firstOpenColumn(workspace[project]));
+      save();
+      render();
+    }));
+    panel.append(row);
+  });
+  return panel;
+}
+
+function renderRetro(data, readOnly = false) {
+  const panel = node('div', '', 'surface retro');
+  panel.append(node('h2', 'Sprint retrospective'));
+  prompts.forEach((prompt, index) => {
+    const label = node('label', prompt);
+    const input = node('textarea');
+    input.rows = 3;
+    input.readOnly = readOnly;
+    input.value = data.retro?.[index] ?? '';
+    input.addEventListener('input', () => {
+      data.retro[index] = input.value;
+      save();
+    });
+    label.append(input);
+    panel.append(label);
+  });
+  if (!readOnly) panel.append(button('Create follow-up card', () => {
+    openEditor(null, 'Backlog');
+    fields.description.value = data.retro[2] ?? '';
+  }));
+  return panel;
+}
+
+function renderProjectRetros(data) {
+  const panel = node('div', '', 'settings-layout');
+  const controls = node('section', '', 'surface');
+  const label = node('label', 'Retrospective');
+  const picker = node('select');
+  const past = Object.keys(data.archives ?? {}).sort().reverse();
+  const ranges = Object.keys(data.rangeRetros ?? {}).sort().reverse();
+  const entries = [
+    ...(data.frequency ? [['current', 'Current board · ' + showDate(data.boardStart)]] : []),
+    ...past.map(key => ['board:' + key, 'Past board · ' + showDate(key)]),
+    ...ranges.map(key => {
+      const entry = data.rangeRetros[key];
+      return ['range:' + key, showDate(entry.start) + ' – ' + showDate(entry.end)];
+    })
+  ];
+  if (data.retro.some(Boolean) && !data.frequency) {
+    entries.unshift(['current', 'Existing board notes']);
+  }
+  for (const [key, text] of entries) {
+    const option = node('option', text);
+    option.value = key;
+    picker.append(option);
+  }
+  if (entries.length) {
+    if (!entries.some(([key]) => key === retroKey)) retroKey = entries[0][0];
+    picker.value = retroKey;
+    picker.addEventListener('change', () => {
+      retroKey = picker.value;
+      render();
+      document.querySelector('#retro-picker').focus();
+    });
+    picker.id = 'retro-picker';
+    label.append(picker);
+    controls.append(label);
+  }
+  if (!data.frequency) {
+    const rangeForm = node('form', '', 'settings-form');
+    const fromLabel = node('label', 'From');
+    const toLabel = node('label', 'Through');
+    const from = node('input');
+    const to = node('input');
+    from.type = to.type = 'date';
+    from.required = to.required = true;
+    from.addEventListener('input', () => {to.min = from.value;});
+    fromLabel.append(from);
+    toLabel.append(to);
+    const add = node('button', 'Start date-range retro', 'primary');
+    add.type = 'submit';
+    rangeForm.append(fromLabel, toLabel, add);
+    rangeForm.addEventListener('submit', event => {
+      event.preventDefault();
+      const key = from.value + '/' + to.value;
+      data.rangeRetros ??= {};
+      data.rangeRetros[key] ??= {start:from.value, end:to.value, retro:[]};
+      retroKey = 'range:' + key;
+      save();
+      render();
+      document.querySelector('#retro-picker').focus();
+    });
+    controls.append(rangeForm);
+  }
+  panel.append(controls);
+  if (!entries.length) return panel;
+  if (retroKey === 'current') panel.append(renderRetro(data));
+  else if (retroKey.startsWith('board:')) panel.append(renderRetro(data.archives[retroKey.slice(6)], true));
+  else panel.append(renderRetro(data.rangeRetros[retroKey.slice(6)]));
+  return panel;
+}
+
+function renderSettings(data) {
+  const panel = node('div', '', 'settings-layout');
+  const appearance = node('section', '', 'surface');
+  const themeLabel = node('label', 'Board theme');
+  const themeSelect = node('select');
+  for (const [id, name] of themes) {
+    const option = node('option', name);
+    option.value = id;
+    themeSelect.append(option);
+  }
+  themeSelect.value = data.theme ?? 'olive';
+  themeSelect.addEventListener('change', () => {
+    data.theme = themeSelect.value;
+    document.querySelector('.hero').dataset.theme = data.theme;
+    save();
+  });
+  themeLabel.append(themeSelect);
+  appearance.append(node('h2', 'Appearance'), themeLabel);
+
+  const schedule = node('section', '', 'surface');
+  const frequencyForm = node('form', '', 'settings-form');
+  const enabledLabel = node('label', '', 'check rollover-switch');
+  const enabled = node('input');
+  enabled.type = 'checkbox';
+  enabled.setAttribute('role', 'switch');
+  enabled.checked = Boolean(data.frequency);
+  enabledLabel.append(enabled, 'Enable automatic board rollover');
+  const intervalLabel = node('label', 'Board frequency');
+  const interval = node('input');
+  interval.type = 'number';
+  interval.min = '1';
+  interval.max = '999';
+  interval.step = '1';
+  interval.placeholder = 'Stable board';
+  interval.value = data.frequency?.length ?? '';
+  intervalLabel.append(interval);
+  const unitLabel = node('label', 'Unit');
+  const unit = node('select');
+  for (const name of ['days', 'months']) {
+    const option = node('option', name === 'days' ? 'Days' : 'Months');
+    option.value = name;
+    unit.append(option);
+  }
+  const placeholder = node('option', 'Choose unit');
+  placeholder.value = '';
+  unit.prepend(placeholder);
+  unit.value = data.frequency?.unit ?? '';
+  const updateScheduleFields = () => {
+    interval.disabled = unit.disabled = !enabled.checked;
+    interval.required = unit.required = enabled.checked;
+  };
+  enabled.addEventListener('change', updateScheduleFields);
+  updateScheduleFields();
+  unitLabel.append(unit);
+  const apply = node('button', 'Save frequency', 'primary');
+  apply.type = 'submit';
+  frequencyForm.append(enabledLabel, intervalLabel, unitLabel, apply);
+  frequencyForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const frequency = enabled.checked ? readFrequency(interval, unit) : null;
+    if (JSON.stringify(frequency) !== JSON.stringify(data.frequency) && frequency) {
+      data.boardStart = dateKey(new Date());
+    }
+    data.frequency = frequency;
+    archiveKey = '';
+    save();
+    render();
+    document.querySelector('#schedule button').focus();
+  });
+  schedule.id = 'schedule';
+  schedule.append(node('h2', 'Board schedule'), frequencyForm,
+    node('p', 'Switch rollover off to keep a stable board. When enabled, enter an interval and choose days or months.', 'muted'));
+
+  const access = node('section', '', 'surface');
+  const invite = node('form', '', 'settings-form');
+  const emailLabel = node('label', 'Email address');
+  const email = node('input');
+  email.type = 'email';
+  email.required = true;
+  emailLabel.append(email);
+  const submit = node('button', 'Add demo invite', 'primary');
+  submit.type = 'submit';
+  invite.append(emailLabel, submit);
+  const feedback = node('small');
+  feedback.setAttribute('role', 'status');
+  const members = data.members ??= [];
+  const list = node('ul', '', 'members');
+  const renderMembers = () => {
+    const owner = node('li');
+    owner.append(node('span', account.name || 'You'), node('small', 'Owner'));
+    list.replaceChildren(owner);
+    for (const member of members) {
+      const row = node('li');
+      const identity = node('div');
+      identity.append(node('div', member.email), node('small', 'Invited · demo'));
+      const remove = button('Remove', () => {
+        if (!confirm('Remove ' + member.email + ' from this project?')) return;
+        members.splice(members.indexOf(member), 1);
+        save();
+        renderMembers();
+        feedback.textContent = 'Removed ' + member.email + '.';
+        email.focus();
+      });
+      remove.setAttribute('aria-label', 'Remove ' + member.email);
+      row.append(identity, remove);
+      list.append(row);
+    }
+  };
+  invite.addEventListener('submit', event => {
+    event.preventDefault();
+    const address = email.value.trim().toLowerCase();
+    if (address === account.email.toLowerCase() || members.some(member => member.email === address)) {
+      feedback.textContent = 'This email already belongs to the project.';
+      return;
+    }
+    members.push({email: address});
+    save();
+    renderMembers();
+    invite.reset();
+    feedback.textContent = 'Demo invite saved on this device.';
+    email.focus();
+  });
+  renderMembers();
+  access.append(node('h2', 'Project access'), invite, feedback, list);
+  const layout = node('section', '', 'surface');
+  layout.append(node('h2', 'Optional board views'));
+  for (const name of optionalViews) {
+    const label = node('label', '', 'check');
+    const toggle = node('input');
+    toggle.type = 'checkbox';
+    toggle.checked = (data.optionalViews ?? optionalViews).includes(name);
+    toggle.addEventListener('change', () => {
+      const current = data.optionalViews ?? optionalViews;
+      data.optionalViews = toggle.checked ? [...current, name] : current.filter(item => item !== name);
+      save();
+      renderViewTabs(data);
+    });
+    label.append(toggle, 'Show ' + viewLabel(name));
+    layout.append(label);
+  }
+  panel.append(schedule, appearance, layout, access);
+  return panel;
+}
+
+function renderAccount() {
+  const panel = node('div', '', 'surface retro');
+  const profile = node('form', '', 'retro');
+  for (const [key, text, type] of [['name', 'Display name', 'text'], ['email', 'Email', 'email']]) {
+    const label = node('label', text);
+    const input = node('input');
+    input.name = key;
+    input.type = type;
+    input.autocomplete = key;
+    input.value = account[key];
+    label.append(input);
+    profile.append(label);
+  }
+  const submit = node('button', 'Save profile', 'primary');
+  submit.type = 'submit';
+  const feedback = node('small');
+  feedback.setAttribute('role', 'status');
+  profile.append(submit, feedback);
+  profile.addEventListener('submit', event => {
+    event.preventDefault();
+    const values = new FormData(profile);
+    account = {name: values.get('name').trim(), email: values.get('email').trim()};
+    try {
+      localStorage.setItem(accountKey, JSON.stringify(account));
+      feedback.textContent = 'Profile saved on this device.';
+    } catch {
+      feedback.textContent = 'Browser storage is unavailable. Changes are kept for this session.';
+    }
+  });
+  panel.append(node('h2', 'Account'), profile);
+  return panel;
+}
+
+function renderScrum(cards, columns, readOnly) {
+  const panel = node('div', '', 'surface');
+  panel.append(node('h2', 'Sprint work'));
+  for (const status of columns) {
+    const group = node('section', '', 'scrum-group');
+    const matching = cards.filter(card => card.status === status);
+    group.append(node('h3', status + ' · ' + matching.length),
+      ...matching.map(card => renderCard(card, readOnly)));
+    panel.append(group);
+  }
+  return panel;
+}
+
+function renderCalendar(cards, readOnly) {
+  const panel = node('div', '', 'surface scroll-view');
+  const now = new Date();
+  const anchor = archiveKey ? new Date(archiveKey + 'T12:00:00') : now;
+  const first = new Date(anchor.getFullYear(), anchor.getMonth() + calendarOffset, 1);
+  const lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  panel.append(node('h2', new Intl.DateTimeFormat(undefined, {month:'long', year:'numeric'}).format(first)));
+  const previous = button('Previous month', () => {calendarOffset--; render();});
+  const next = button('Next month', () => {calendarOffset++; render();});
+  panel.append(previous, next);
+  const grid = node('div', '', 'calendar');
+  for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) grid.append(node('div', day, 'weekday'));
+  const offset = (first.getDay() + 6) % 7;
+  for (let index = 0; index < offset; index++) grid.append(node('div'));
+  for (let day = 1; day <= lastDay; day++) {
+    const key = dateKey(new Date(first.getFullYear(), first.getMonth(), day));
+    const cell = node('div', String(day));
+    for (const card of cards.filter(item => item.due === key)) {
+      const item = button(card.title, () => openEditor(card));
+      item.disabled = readOnly;
+      item.dataset.cardId = card.id;
+      cell.append(item);
+    }
+    grid.append(cell);
+  }
+  panel.append(grid);
+  return panel;
+}
+
+function renderTimeline(cards, readOnly) {
+  const panel = node('div', '', 'surface');
+  panel.append(node('h2', 'Timeline'));
+  const dated = cards.filter(card => card.start || card.due);
+  if (!dated.length) {
+    panel.append(node('p', 'Set a start or due date on a card to show it here.', 'muted'));
+    return panel;
+  }
+  const dayNumber = key => Date.parse(key + 'T00:00:00Z') / 86400000;
+  const endpoints = dated.flatMap(card => [card.start, card.due].filter(Boolean)).sort();
+  const first = endpoints[0];
+  const last = endpoints.at(-1);
+  const span = dayNumber(last) - dayNumber(first) + 1;
+  panel.append(node('p', showDate(first) + ' – ' + showDate(last), 'muted'));
+  for (const card of dated) {
+    const row = node('div', '', 'timeline-row');
+    const track = node('div', '', 'timeline-track');
+    const bar = node('span', '', 'timeline-bar');
+    const dates = [card.start || card.due, card.due || card.start].sort();
+    bar.style.left = (dayNumber(dates[0]) - dayNumber(first)) / span * 100 + '%';
+    bar.style.width = (dayNumber(dates[1]) - dayNumber(dates[0]) + 1) / span * 100 + '%';
+    const range = showDate(dates[0]) + ' – ' + showDate(dates[1]);
+    bar.title = range;
+    track.setAttribute('role', 'img');
+    track.setAttribute('aria-label', range);
+    const title = button(card.title, () => openEditor(card));
+    title.disabled = readOnly;
+    title.dataset.cardId = card.id;
+    track.append(bar);
+    row.append(title, track);
+    panel.append(row);
+  }
+  return panel;
+}
+
+function elapsedDays(start, end) {
+  if (!start || !end || start > end) return null;
+  return (Date.parse(end + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 86400000;
+}
+
+function medianDays(samples) {
+  const sorted = samples.filter(Number.isFinite).sort((left, right) => left - right);
+  if (!sorted.length) return '—';
+  const middle = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  return median + ' d';
+}
+
+function appendMetrics(panel, heading, values) {
+  panel.append(node('h2', heading));
+  const metrics = node('div', '', 'metrics');
+  for (const [label, value, detail] of values) {
+    const metric = node('div', '', 'metric');
+    metric.append(node('strong', String(value)), node('span', label, 'muted'));
+    if (detail) metric.append(node('small', detail));
+    metrics.append(metric);
+  }
+  panel.append(metrics);
+}
+
+function renderStats(cards, columns, board) {
+  const panel = node('div', '', 'surface');
+  const done = cards.filter(card => card.status === completionColumn(board));
+  const today = dateKey(new Date());
+  const asOf = board.nextStart ? advanceDate(board.nextStart, {length:-1, unit:'days'}) : today;
+  const open = cards.filter(card => card.status !== completionColumn(board));
+  const wip = open.filter(card => (card.flowStartedOn && card.flowStartedOn <= asOf) || isActiveColumn(board, card.status));
+  const completed = done.filter(card => card.completedOn && card.completedOn <= asOf);
+  const sprint = Boolean(board.frequency || board.nextStart);
+  const throughputStart = sprint ? board.boardStart : advanceDate(asOf, {length:-6, unit:'days'});
+  const throughput = completed.filter(card => card.completedOn >= throughputStart);
+  const aging = wip.flatMap(card => {
+    const days = elapsedDays(card.flowStartedOn, asOf);
+    return days === null ? [] : [{card, days}];
+  }).sort((left, right) => right.days - left.days);
+  const cycle = completed.map(card => elapsedDays(card.flowStartedOn, card.completedOn)).filter(Number.isFinite);
+  const lead = completed.map(card => elapsedDays(card.createdOn, card.completedOn)).filter(Number.isFinite);
+
+  appendMetrics(panel, 'Board metrics', [
+    ['Total cards', cards.length],
+    ...columns.map(status => [status, cards.filter(card => card.status === status).length]),
+    ['Completion', cards.length ? Math.round(done.length / cards.length * 100) + '%' : '0%'],
+    [board.nextStart ? 'Overdue at close' : 'Overdue today', open.filter(card => card.due && card.due < asOf).length]
+  ]);
+  appendMetrics(panel, 'Delivery and flow', [
+    ['Throughput', throughput.length, sprint ? 'Dated completions this board period' : 'Dated completions in the last 7 days'],
+    ['Work in progress', wip.length, 'Started and still open'],
+    ['Median cycle time', medianDays(cycle), 'Start to completion · ' + cycle.length + ' measured'],
+    ['Median lead time', medianDays(lead), 'Creation to completion · ' + lead.length + ' measured'],
+    ['Median work item age', medianDays(aging.map(item => item.days)), 'Elapsed days since start · ' + aging.length + ' measured'],
+    ...(sprint ? [['Carried in', board.nextStart && !board.boardStartRecorded ? '—' : cards.filter(card => card.carriedInto === board.boardStart).length],
+      [board.nextStart ? 'Unfinished at close' : 'Open this board period', open.length]] : [])
+  ]);
+  panel.append(node('h2', 'Aging work'));
+  if (!aging.length) panel.append(node('p', 'No in-progress cards with a recorded start yet.', 'muted'));
+  else {
+    const list = node('ol');
+    for (const {card, days} of aging) list.append(node('li', card.title + ' · ' + days + ' d'));
+    panel.append(list);
+  }
+  if (done.length !== completed.length) {
+    panel.append(node('p', 'Some completed cards have no recorded completion date and are excluded from timing metrics.', 'muted'));
+  }
+  return panel;
+}
+
+function viewLabel(name) {
+  return name === 'Timeline' ? 'Gantt / Timeline' : name;
+}
+
+function openProjectPage(name, page, key = '') {
+  const previousProject = project;
+  project = name;
+  view = page;
+  archiveKey = key;
+  retroKey = '';
+  accountOpen = false;
+  calendarOffset = 0;
+  render();
+  const disclosure = Array.from(projectButtons.children).find(item => item.dataset.project === name);
+  disclosure.open = true;
+  const current = disclosure.querySelector('[aria-current="page"]');
+  if (current && (previousProject !== name || document.activeElement === document.body)) current.focus();
+}
+
+function renderProjects() {
+  const existing = new Map(Array.from(projectButtons.children, item => [item.dataset.project, item]));
+  for (const name of projectNames) {
+    const data = workspace[name];
+    let disclosure = existing.get(name);
+    if (!disclosure) {
+      disclosure = node('details');
+      disclosure.dataset.project = name;
+      disclosure.open = name === project;
+      const links = node('div', '', 'project-links');
+      const boards = node('details', '', 'other-boards');
+      boards.append(node('summary', 'Other boards'), node('div'));
+      links.append(button('Project settings', () => openProjectPage(name, 'Settings')),
+        button('Current board', () => openProjectPage(name, 'Kanban')),
+        button('Backlog', () => openProjectPage(name, 'Backlog')),
+        button('Retro', () => openProjectPage(name, 'Retro')), boards);
+      disclosure.append(node('summary', name), links);
+      projectButtons.append(disclosure);
+    }
+    const [settings, current, backlog, retro, boards] = disclosure.querySelector('.project-links').children;
+    const selected = name === project && !accountOpen;
+    for (const [item, active] of [[settings, selected && view === 'Settings'],
+      [current, selected && views.includes(view) && !archiveKey],
+      [backlog, selected && view === 'Backlog'],
+      [retro, selected && view === 'Retro']]) {
+      item.classList.toggle('selected', active);
+      if (active) item.setAttribute('aria-current', 'page');
+      else item.removeAttribute('aria-current');
+    }
+    const entries = Object.keys(data.archives ?? {}).sort().reverse();
+    const list = boards.lastElementChild;
+    const signature = JSON.stringify([entries, selected ? archiveKey : '']);
+    if (list.dataset.signature === signature) continue;
+    list.dataset.signature = signature;
+    list.replaceChildren(...entries.map(key => {
+      const active = selected && archiveKey === key;
+      const item = button(showDate(key), () => openProjectPage(name, 'Kanban', key), active ? 'selected' : '');
+      if (active) item.setAttribute('aria-current', 'page');
+      return item;
+    }));
+    if (!entries.length) list.append(node('small', 'No other boards yet', 'empty'));
+  }
+}
+
+function renderViewTabs(data) {
+  const available = views.filter(name => {
+    if (name === 'Board settings') return !archiveKey;
+    return !optionalViews.includes(name) || (data.optionalViews ?? optionalViews).includes(name);
+  });
+  if (!available.includes(view) && view !== 'Settings') view = 'Kanban';
+  const buttons = available.map(name => {
+    const item = button(viewLabel(name), () => {view = name; render();}, name === view ? 'selected' : '');
+    item.setAttribute('aria-pressed', String(name === view));
+    return item;
+  });
+  buttons.push(button('Shortcuts', () => shortcutGuide.showModal()));
+  viewButtons.replaceChildren(...buttons);
+}
+
+function cardMatcher(values) {
+  const normalize = text => (text ?? '').trim().toLowerCase();
+  const tagQueries = parseTags(values.tags ?? '').map(normalize);
+  const terms = normalize(values.search).split(/\s+/).filter(Boolean);
+  return card => {
+    const text = normalize(card.title) + ' ' + normalize(card.description);
+    if (!terms.every(term => text.includes(term))) return false;
+    if (values.assignee && !normalize(card.assignee).includes(normalize(values.assignee))) return false;
+    if (tagQueries.length) {
+      const tags = cardTags(card).map(normalize);
+      if (!tagQueries.every(query => tags.some(tag => tag.includes(query)))) return false;
+    }
+    if (values.status && card.status !== values.status) return false;
+    if (values.attachments && Boolean(card.attachment) !== (values.attachments === 'with')) return false;
+    if (values.repeat && Boolean(card.frequency) !== (values.repeat === 'yes')) return false;
+    if (values.dueMode === 'none') return !card.due;
+    if (!values.dueDate || !values.dueMode) return true;
+    if (!card.due) return false;
+    if (values.dueMode === 'before') return card.due < values.dueDate;
+    if (values.dueMode === 'after') return card.due > values.dueDate;
+    return card.due === values.dueDate;
+  };
+}
+
+function render() {
+  accountTab.setAttribute('aria-pressed', String(accountOpen));
+  accountTab.classList.toggle('selected', accountOpen);
+  const data = workspace[project];
+  if (!accountOpen) updateSchedules(data);
+  renderProjects();
+  const settingsOpen = view === 'Settings';
+  const projectPage = projectPages.includes(view);
+  document.querySelector('.hero').hidden = accountOpen || projectPage;
+  viewButtons.hidden = accountOpen || projectPage;
+  filterPanel.hidden = accountOpen || settingsOpen || view === 'Board settings' || view === 'Retro';
+  if (accountOpen) {
+    content.replaceChildren(renderAccount());
+    return;
+  }
+  if (settingsOpen) {
+    const heading = node('h1', project + ' settings');
+    content.replaceChildren(heading, renderSettings(data));
+    return;
+  }
+  if (view === 'Retro') {
+    content.replaceChildren(node('h1', project + ' retrospectives'), renderProjectRetros(data));
+    return;
+  }
+  if (!projectPage) renderViewTabs(data);
+  document.querySelector('#project-name').textContent = project;
+  document.querySelector('.hero').dataset.theme = data.theme ?? 'olive';
+  const archive = data.archives?.[archiveKey];
+  const frequency = data.frequency;
+  document.querySelector('#board-title').textContent = archive ? 'Past board' : frequency ? 'Scheduled board' : 'Project board';
+  document.querySelector('#dates').textContent = archive ? 'Started ' + showDate(archiveKey)
+    : frequency ? 'Active · Every ' + showFrequency(frequency) + ' · Next board ' + showDate(advanceDate(data.boardStart, frequency))
+    : 'Active · Stable board';
+  document.querySelector('#new-card').hidden = view === 'Board settings' || (Boolean(archive) && view !== 'Backlog');
+  const cards = archive?.cards ?? data.cards.filter(card => card.status !== 'Backlog' &&
+    (!frequency || card.status !== completionColumn(data) || !card.completedOn || card.completedOn >= data.boardStart)
+  );
+  const readOnly = Boolean(archive);
+  const columns = boardColumns(archive ?? data);
+  setStatusOptions(filters.elements.status, columns, true);
+  const filterValues = Object.fromEntries(new FormData(filters));
+  filterDateLabel.hidden = !['before', 'after', 'on'].includes(filterValues.dueMode);
+  if (filterDateLabel.hidden) filterValues.dueDate = '';
+  const matches = cardMatcher(filterValues);
+  const visible = cards.filter(matches);
+  const candidates = view === 'Backlog' ? data.cards.filter(card => card.status === 'Backlog') : cards;
+  document.querySelector('#filter-count').textContent = candidates.filter(matches).length + ' of ' + candidates.length;
+  if (view === 'Kanban') content.replaceChildren(renderBoard(visible, columns, readOnly));
+  if (view === 'Board settings') content.replaceChildren(renderBoardSettings(data));
+  if (view === 'Scrum') content.replaceChildren(renderScrum(visible, columns, readOnly));
+  if (view === 'Calendar') content.replaceChildren(renderCalendar(visible, readOnly));
+  if (view === 'Timeline') content.replaceChildren(renderTimeline(visible, readOnly));
+  if (view === 'Stats') content.replaceChildren(renderStats(visible, columns, archive ? {...archive, boardStart:archiveKey} : data));
+  if (view === 'Backlog') content.replaceChildren(
+    node('h1', project + ' backlog'), renderBacklog(data.cards, matches)
+  );
+}
+
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!fields.title.value.trim()) {
+    fields.title.focus();
+    return;
+  }
+  const cards = workspace[project].cards;
+  const existing = cards.find(card => card.id === editingId);
+  const card = existing ?? makeCard('', '', '');
+  for (const field of ['title', 'description', 'start', 'due', 'assignee', 'attachment']) card[field] = fields[field].value.trim();
+  card.tags = parseTags(fields.tags.value);
+  delete card.tag;
+  setStatus(card, fields.status.value);
+  card.frequency = readFrequency(fields.frequency, fields.frequencyUnit);
+  const comment = fields.comment.value.trim();
+  if (comment) {
+    card.comments ??= [];
+    card.comments.push({text: comment, author: account.name || 'You'});
+  }
+  if (!existing) cards.push(card);
+  save();
+  editor.close();
+  render();
+});
+
+filters.addEventListener('input', render);
+filters.addEventListener('submit', event => event.preventDefault());
+filters.addEventListener('reset', () => setTimeout(render, 0));
+accountTab.onclick = () => {
+  accountOpen = !accountOpen;
+  render();
+};
+document.querySelector('#new-card').onclick = () => openEditor(null, view === 'Backlog' ? 'Backlog' : firstOpenColumn(workspace[project]));
+document.querySelector('#cancel').onclick = () => editor.close();
+function deleteCard(id) {
+  if (!confirm('Delete this card?')) return;
+  workspace[project].cards = workspace[project].cards.filter(card => card.id !== id);
+  save();
+  if (editor.open) editor.close();
+  render();
+}
+document.querySelector('#delete-card').onclick = () => deleteCard(editingId);
+
+function adjacentColumn(columns, status, direction) {
+  const index = columns.indexOf(status);
+  return index < 0 ? undefined : columns[index + direction];
+}
+
+function handleBoardShortcut(event) {
+  if (event.defaultPrevented || event.isComposing) return;
+  if (editor.open) {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+    return;
+  }
+  if (shortcutGuide.open || accountOpen || projectPages.includes(view) || view === 'Board settings') return;
+  if (event.ctrlKey || event.metaKey || event.altKey ||
+      event.target.closest('input, textarea, select, [contenteditable]')) return;
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  if (key === '?') {
+    event.preventDefault();
+    shortcutGuide.showModal();
+    return;
+  }
+  if (key === '/') {
+    event.preventDefault();
+    filterPanel.open = true;
+    filters.elements.search.focus();
+    return;
+  }
+  if (archiveKey) return;
+  if (key === 'n') {
+    event.preventDefault();
+    openEditor(null);
+    return;
+  }
+  const focused = document.activeElement?.closest('[data-card-id]');
+  const target = focused ?? content.querySelector('[data-card-id]:hover');
+  const data = workspace[project];
+  const columns = boardColumns(data);
+  const card = target && data.cards.find(item => item.id === target.dataset.cardId);
+  if (!card) return;
+  const edit = Object.hasOwn(editorShortcuts, key) && editorShortcuts[key];
+  if (edit) {
+    event.preventDefault();
+    openEditor(card, card.status, edit[0]);
+    return;
+  }
+  if (key === 'Delete') {
+    event.preventDefault();
+    deleteCard(card.id);
+    return;
+  }
+  if (key === 'ArrowUp' || key === 'ArrowDown') {
+    const group = target.closest('.column, .scrum-group');
+    if (!group) return;
+    event.preventDefault();
+    const cards = Array.from(group.querySelectorAll('[data-card-id]'));
+    cards[cards.indexOf(target) + (key === 'ArrowUp' ? -1 : 1)]?.focus();
+    return;
+  }
+  let next;
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    event.preventDefault();
+    next = adjacentColumn(columns, card.status, key === 'ArrowLeft' ? -1 : 1);
+  } else if (key === 'x' || key === 'b') {
+    event.preventDefault();
+    next = key === 'x' ? completionColumn(data) : 'Backlog';
+  }
+  if (!next || next === card.status) return;
+  setStatus(card, next, data);
+  save();
+  render();
+  const moved = Array.from(content.querySelectorAll('[data-card-id]'))
+    .find(element => element.dataset.cardId === card.id);
+  if (focused) (moved ?? viewButtons.querySelector('[aria-pressed="true"]'))?.focus();
+}
+
+document.addEventListener('keydown', handleBoardShortcut);
+render();
+</script>
+</body>
+</html>
