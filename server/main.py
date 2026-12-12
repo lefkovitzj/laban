@@ -8,8 +8,9 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import OperationalError
 
 from controllers.accounts import router as accounts_router
+from controllers.authentication import router as authentication_router
+from controllers.system import database_error, validation_error
 from controllers.system import router as system_router
-from controllers.system import validation_error
 from database import initialize_schema
 
 ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
@@ -22,8 +23,10 @@ app = FastAPI(
     swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
 )
 app.include_router(accounts_router)
+app.include_router(authentication_router)
 app.include_router(system_router)
 app.add_exception_handler(RequestValidationError, validation_error)
+app.add_exception_handler(OperationalError, database_error)
 
 
 def prepare_development_database() -> None:

@@ -9,11 +9,8 @@ def normalize_email(value: str) -> str:
         raise ValueError("Enter a valid email address.") from None
 
 
-class Profile(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-
+class EmailInput(BaseModel):
     email: str = Field(max_length=254)
-    display_name: str = Field(min_length=1, max_length=100)
 
     @field_validator("email")
     @classmethod
@@ -21,16 +18,25 @@ class Profile(BaseModel):
         return normalize_email(value)
 
 
-class Registration(Profile):
-    password: str = Field(min_length=6, max_length=128, strict=True)
-
-    # Preserve whitespace in passwords while trimming profile fields.
-    model_config = ConfigDict(str_strip_whitespace=False)
+class Profile(EmailInput):
+    display_name: str = Field(min_length=1, max_length=100)
 
     @field_validator("display_name", mode="before")
     @classmethod
     def trim_display_name(cls, value):
         return value.strip() if isinstance(value, str) else value
+
+
+class Registration(Profile):
+    password: str = Field(min_length=6, max_length=128, strict=True)
+
+
+class Login(EmailInput):
+    password: str = Field(min_length=1, max_length=128, strict=True)
+
+
+class ProfileUpdate(Profile):
+    current_password: str | None = Field(default=None, min_length=1, max_length=128, strict=True)
 
 
 class Account(Profile):

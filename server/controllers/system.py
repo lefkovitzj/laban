@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 
 from database import database_is_ready
 
@@ -13,6 +14,10 @@ async def validation_error(_request: Request, error: RequestValidationError) -> 
         for issue in error.errors()
     ]
     return JSONResponse(status_code=422, content={"detail": details})
+
+
+async def database_error(_request: Request, _error: OperationalError) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
 
 
 @router.get("/api/health", summary="Check API liveness")
