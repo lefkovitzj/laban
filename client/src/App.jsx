@@ -18,6 +18,7 @@ export default function App() {
   const [signingOut, setSigningOut] = useState(false);
   const [invitationRevision, setInvitationRevision] = useState(0);
   const [membershipRevision, setMembershipRevision] = useState(0);
+  const [boardRevisions, setBoardRevisions] = useState({});
   const accountId = account?.id;
 
   useEffect(() => {
@@ -61,10 +62,20 @@ export default function App() {
       if (membershipChanged) setMembershipRevision((current) => current + 1);
     }
 
+    function refreshBoards({ projectId }) {
+      setBoardRevisions((current) => ({ ...current, [projectId]: (current[projectId] ?? 0) + 1 }));
+    }
+
     socket.on("connect", refresh);
     socket.on("invitations:changed", refresh);
+    socket.on("boards:created", refreshBoards);
     socket.connect();
-    return () => socket.disconnect();
+    return () => {
+      socket.off("connect", refresh);
+      socket.off("invitations:changed", refresh);
+      socket.off("boards:created", refreshBoards);
+      socket.disconnect();
+    };
   }, [accountId]);
 
   function onRegistered(newAccount) {
@@ -93,7 +104,7 @@ export default function App() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-16">
+    <main className={`mx-auto px-6 py-16 ${account && !showAccount ? "max-w-6xl" : "max-w-3xl"}`}>
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-4xl font-semibold tracking-tight">Laban</h1>
         {account && (
@@ -136,6 +147,7 @@ export default function App() {
               accountId={account.id}
               invitationRevision={invitationRevision}
               membershipRevision={membershipRevision}
+              boardRevisions={boardRevisions}
             />
           </>
         )

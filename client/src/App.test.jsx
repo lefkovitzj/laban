@@ -7,6 +7,7 @@ const socket = vi.hoisted(() => ({
   connect: vi.fn(),
   disconnect: vi.fn(),
   on: vi.fn((event, callback) => socket.callbacks.set(event, callback)),
+  off: vi.fn((event) => socket.callbacks.delete(event)),
 }));
 vi.mock("socket.io-client", () => ({ io: () => socket }));
 
@@ -141,6 +142,7 @@ test("refreshes invitations after a Socket.IO event and opens access after accep
     }
     if (path === "/api/invitations") return Response.json(pending);
     if (path === "/api/projects") return Response.json(projects);
+    if (path === "/api/projects/23/boards") return Response.json([]);
     if (path === "/api/invitations/8" && options.method === "PATCH") {
       pending = [];
       projects = [{ id: 23, name: "Shared work", role: "member" }];
@@ -166,4 +168,74 @@ test("refreshes invitations after a Socket.IO event and opens access after accep
   pending = [{ id: 9, project_id: 24, project_name: "Another project", inviter_name: "Sam" }];
   act(() => socket.callbacks.get("invitations:changed")({ membershipChanged: false }));
   await screen.findByText("Invited by Sam");
+});
+
+test("refreshes boards only for the project in a creation event and catches up after reconnecting", async () => {
+  const original = { id: 31, project_id: 23, name: "This week", columns: [] };
+  const boards = [original];
+  const boardsPath = "/api/projects/23/boards";
+  const fetchApi = vi.fn().mockImplementation(async (path) => {
+    if (path === "/api/auth/me") return Response.json({ id: 2, display_name: "Alice" });
+    if (path === "/api/projects") return Response.json([{ id: 23, name: "Shared work", role: "member" }]);
+    if (path === "/api/invitations") return Response.json([]);
+    if (path === boardsPath) return Response.json(boards);
+    return new Response(null, { status: 200 });
+  });
+  vi.stubGlobal("fetch", fetchApi);
+
+  render(<App />);
+  await screen.findByRole("region", { name: "This week" });
+  const receive = socket.callbacks.get("boards:created");
+  const boardLoads = () => fetchApi.mock.calls.filter(([path]) => path === boardsPath).length;
+  const initialLoads = boardLoads();
+
+  act(() => receive({ projectId: 24, boardId: 99 }));
+  expect(boardLoads()).toBe(initialLoads);
+
+  boards.push({ ...original, id: 32, name: "Next week" });
+  act(() => receive({ projectId: 23, boardId: 32 }));
+  await screen.findByRole("button", { name: "Next week" });
+  expect(screen.getByRole("region", { name: "This week" })).toBeTruthy();
+
+  boards.push({ ...original, id: 33, name: "Later" });
+  act(() => socket.callbacks.get("connect")());
+  await screen.findByRole("button", { name: "Later" });
+  expect(screen.getAllByRole("button", { name: "Next week" })).toHaveLength(1);
+});
+
+test("a board creation event during a save cannot overwrite the saved board with an older list", async () => {
+  const board = { id: 31, project_id: 23, name: "This week", columns: [] };
+  const boardsPath = "/api/projects/23/boards";
+  let boardReads = 0;
+  let finishSave;
+  let finishOlderRead;
+  let olderReadSignal;
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async (path, options) => {
+    if (path === "/api/auth/me") return Response.json({ id: 2, display_name: "Alice" });
+    if (path === "/api/projects") return Response.json([{ id: 23, name: "Shared work", role: "member" }]);
+    if (path === "/api/invitations") return Response.json([]);
+    if (path !== boardsPath) return new Response(null, { status: 200 });
+    if (options.method === "POST") {
+      return await new Promise((resolve) => { finishSave = resolve; });
+    }
+    boardReads += 1;
+    if (boardReads === 1) return Response.json([]);
+    if (boardReads === 2) {
+      olderReadSignal = options.signal;
+      return await new Promise((resolve) => { finishOlderRead = resolve; });
+    }
+    return Response.json([board]);
+  }));
+
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "New board" }));
+  fireEvent.change(screen.getByLabelText("Board name"), { target: { value: "This week" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create board" }));
+  act(() => socket.callbacks.get("boards:created")({ projectId: 23, boardId: 31 }));
+
+  await act(async () => finishSave(Response.json(board, { status: 201 })));
+  expect(olderReadSignal.aborted).toBe(true);
+  await act(async () => finishOlderRead(Response.json([])));
+  expect(screen.getByRole("region", { name: "This week" })).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: "This week" })).toHaveLength(1);
 });

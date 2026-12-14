@@ -60,6 +60,7 @@ test("switches projects and only shows settings for owners", async () => {
 test("changes a project member's role and confirms access removal", async () => {
   const fetchApi = vi.fn().mockImplementation(async (path) => {
     if (path === "/api/projects") return Response.json([ownedProject]);
+    if (path === "/api/projects/23/boards") return Response.json([]);
     if (path === "/api/projects/23/members") return Response.json([owner, member]);
     if (path === "/api/projects/23/invitations") return Response.json([]);
     return new Response(null, { status: 204 });
@@ -93,6 +94,7 @@ test("sends and revokes an invitation from project settings", async () => {
   let invitations = [];
   const fetchApi = vi.fn().mockImplementation(async (path, options) => {
     if (path === "/api/projects") return Response.json([ownedProject]);
+    if (path === "/api/projects/23/boards") return Response.json([]);
     if (path === "/api/projects/23/members") return Response.json([owner]);
     if (path === "/api/projects/23/invitations" && options.method === "POST") {
       invitations = [{ id: 9, recipient_name: "Bob", recipient_email: "bob@example.com" }];

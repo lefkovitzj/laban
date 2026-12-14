@@ -1,0 +1,154 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import Projects from "./Projects.jsx";
+
+const project = { id: 23, name: "Shared work", role: "member" };
+const boardsPath = "/api/projects/23/boards";
+
+function board(id, name, names = []) {
+  return {
+    id,
+    project_id: project.id,
+    name,
+    theme: null,
+    background_image_key: null,
+    publish_to_google_calendar: null,
+    columns: names.map((column, index) => ({ id: index + 1, position: index, name: column })),
+  };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+test("a project member can create a board with the default columns", async () => {
+  const fetchApi = vi.fn().mockImplementation(async (path, options) => {
+    if (path === "/api/projects") return Response.json([project]);
+    if (path === boardsPath && options.method === "GET") return Response.json([]);
+    const data = JSON.parse(options.body);
+    return Response.json(board(31, data.name, data.columns.map((column) => column.name)), { status: 201 });
+  });
+  vi.stubGlobal("fetch", fetchApi);
+
+  render(<Projects accountId={7} />);
+  await screen.findByText("No boards yet.");
+  fireEvent.click(screen.getByRole("button", { name: "New board" }));
+  const create = within(screen.getByRole("form", { name: "Create board" }));
+  fireEvent.change(create.getByLabelText("Board name"), { target: { value: "Weekly work" } });
+  fireEvent.click(create.getByRole("button", { name: "Create board" }));
+
+  const opened = await screen.findByRole("region", { name: "Weekly work" });
+  const columns = within(opened).getAllByRole("heading", { level: 5 });
+  expect(columns.map((column) => column.textContent)).toEqual(["To Do", "Doing", "Done"]);
+  expect(fetchApi).toHaveBeenCalledWith(boardsPath, expect.objectContaining({
+    method: "POST",
+    body: JSON.stringify({
+      name: "Weekly work",
+      theme: null,
+      background_image_key: null,
+      publish_to_google_calendar: null,
+      columns: [
+        { name: "To Do", is_workflow_start: false, is_completion: false },
+        { name: "Doing", is_workflow_start: true, is_completion: false },
+        { name: "Done", is_workflow_start: false, is_completion: true },
+      ],
+    }),
+  }));
+});
+
+test("creates an independent ordered workflow and can switch back to the original board", async () => {
+  const fetchApi = vi.fn().mockImplementation(async (path, options) => {
+    if (path === "/api/projects") return Response.json([project]);
+    if (options.method === "GET") return Response.json([board(31, "Weekly work", ["To Do", "Doing", "Done"])]);
+    const data = JSON.parse(options.body);
+    return Response.json({
+      ...board(32, data.name),
+      ...data,
+      columns: data.columns.map((column, index) => ({ ...column, id: index + 4, position: index })),
+    }, { status: 201 });
+  });
+  vi.stubGlobal("fetch", fetchApi);
+
+  render(<Projects accountId={7} />);
+  await screen.findByRole("region", { name: "Weekly work" });
+  fireEvent.click(screen.getByRole("button", { name: "New board" }));
+  const create = within(screen.getByRole("form", { name: "Create board" }));
+  fireEvent.change(create.getByLabelText("Board name"), { target: { value: "Release" } });
+  fireEvent.change(create.getByLabelText("Column 1 name"), { target: { value: "Queue" } });
+  fireEvent.click(create.getByRole("button", { name: "Remove column 2" }));
+  fireEvent.click(create.getByRole("button", { name: "Add column" }));
+  fireEvent.change(create.getByLabelText("Column 3 name"), { target: { value: "Review" } });
+  fireEvent.click(create.getByRole("button", { name: "Move column 3 up" }));
+  const workflowStart = create.getByLabelText("Workflow start column");
+  fireEvent.change(workflowStart, { target: { value: within(workflowStart).getByRole("option", { name: "Review" }).value } });
+  fireEvent.click(create.getByRole("button", { name: "Create board" }));
+
+  const release = within(await screen.findByRole("region", { name: "Release" }));
+  expect(release.getAllByRole("heading", { level: 5 }).map((column) => column.textContent))
+    .toEqual(["Queue", "Review", "Done"]);
+  expect(within(release.getByText("Review").closest("li")).getByText("Workflow start")).toBeTruthy();
+  expect(within(release.getByText("Done").closest("li")).getByText("Completion")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Weekly work" }));
+  expect(within(screen.getByRole("region", { name: "Weekly work" })).getByText("Doing")).toBeTruthy();
+});
+
+test("updates a board's name and overrides without replacing its columns", async () => {
+  const savedBoard = board(31, "Weekly work", ["To Do", "Doing", "Done"]);
+  const fetchApi = vi.fn().mockImplementation(async (path, options) => {
+    if (path === "/api/projects") return Response.json([project]);
+    if (path === boardsPath) return Response.json([savedBoard]);
+    return Response.json({ ...savedBoard, ...JSON.parse(options.body) });
+  });
+  vi.stubGlobal("fetch", fetchApi);
+
+  render(<Projects accountId={7} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Board settings" }));
+  const settings = within(screen.getByRole("form", { name: "Board settings" }));
+  expect(settings.getByLabelText("Board name").value).toBe("Weekly work");
+  fireEvent.change(settings.getByLabelText("Board name"), { target: { value: "Next week" } });
+  fireEvent.change(settings.getByLabelText("Board theme"), { target: { value: "slate" } });
+  fireEvent.change(settings.getByLabelText("Background image key"), { target: { value: "workshop" } });
+  fireEvent.change(settings.getByLabelText("Google Calendar publishing"), { target: { value: "disabled" } });
+  fireEvent.click(settings.getByRole("button", { name: "Save board settings" }));
+
+  const updated = within(await screen.findByRole("region", { name: "Next week" }));
+  expect(updated.getByText("Doing")).toBeTruthy();
+  expect(fetchApi).toHaveBeenCalledWith(`${boardsPath}/31/settings`, expect.objectContaining({
+    method: "PUT",
+    body: JSON.stringify({
+      name: "Next week",
+      theme: "slate",
+      background_image_key: "workshop",
+      publish_to_google_calendar: false,
+    }),
+  }));
+
+  fireEvent.click(updated.getByRole("button", { name: "Board settings" }));
+  expect(screen.getByLabelText("Board theme").value).toBe("slate");
+  expect(screen.getByLabelText("Google Calendar publishing").value).toBe("disabled");
+});
+
+test("keeps a board draft when creation fails and only shows boards for the selected project", async () => {
+  const otherProject = { id: 24, name: "Studio", role: "member" };
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async (path, options) => {
+    if (path === "/api/projects") return Response.json([project, otherProject]);
+    if (options.method === "POST") return Response.json({ detail: "Try again." }, { status: 503 });
+    const data = path === boardsPath ? [board(31, "Weekly work")] : [board(32, "Studio jobs")];
+    return Response.json(data);
+  }));
+
+  render(<Projects accountId={7} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Shared work" }));
+  await screen.findByRole("region", { name: "Weekly work" });
+  fireEvent.click(screen.getByRole("button", { name: "New board" }));
+  fireEvent.change(screen.getByLabelText("Board name"), { target: { value: "Draft" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create board" }));
+
+  expect((await screen.findByRole("alert")).textContent).toBe("Try again.");
+  expect(screen.getByLabelText("Board name").value).toBe("Draft");
+  fireEvent.click(screen.getByRole("button", { name: "Studio" }));
+  await screen.findByRole("region", { name: "Studio jobs" });
+  expect(screen.queryByRole("button", { name: "Weekly work" })).toBeNull();
+});

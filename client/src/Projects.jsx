@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import Boards from "./Boards.jsx";
 import ProjectSettings from "./ProjectSettings.jsx";
 import { api } from "./api.js";
 
@@ -7,7 +8,9 @@ function sortProjects(projects) {
   return [...projects].sort((first, second) => first.name.localeCompare(second.name) || first.id - second.id);
 }
 
-export default function Projects({ accountId, invitationRevision = 0, membershipRevision = 0 }) {
+export default function Projects({
+  accountId, invitationRevision = 0, membershipRevision = 0, boardRevisions = {},
+}) {
   const [projects, setProjects] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -113,6 +116,8 @@ export default function Projects({ accountId, invitationRevision = 0, membership
         <section aria-labelledby="selected-project" className="min-w-0">
           <h2 id="selected-project" className="break-words text-2xl font-semibold">{selected.name}</h2>
           <p className="mt-1 capitalize text-slate-600">{selected.role}</p>
+          <Boards key={selected.id} projectId={selected.id}
+            revision={boardRevisions[selected.id]} membershipRevision={membershipRevision} />
           {selected.role === "owner" && (
             <ProjectSettings
               key={selected.id}
