@@ -32,6 +32,7 @@ test("creates a project and opens its owner settings", async () => {
   fireEvent.click(create.getByRole("button", { name: "Create project" }));
 
   await screen.findByRole("heading", { name: "Shared work" });
+  fireEvent.click(screen.getByRole("button", { name: "Project settings" }));
   expect(screen.getByRole("heading", { name: "Project settings" })).toBeTruthy();
   await screen.findByText("The project must have at least one owner.");
   expect(fetchApi).toHaveBeenCalledWith("/api/projects", expect.objectContaining({
@@ -48,11 +49,12 @@ test("switches projects and only shows settings for owners", async () => {
   }));
 
   render(<Projects accountId={owner.id} />);
-  await screen.findByRole("heading", { name: "Project settings" });
+  fireEvent.click(await screen.findByRole("button", { name: "Project settings" }));
   fireEvent.click(screen.getByRole("button", { name: "Team project" }));
 
   const project = within(screen.getByRole("region", { name: "Team project" }));
-  expect(project.getByText("member")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Project settings" })).toBeNull();
+  expect(await project.findByText("No boards yet.")).toBeTruthy();
   expect(project.queryByRole("heading", { name: "Project settings" })).toBeNull();
   expect(project.queryByRole("heading", { name: "Project access" })).toBeNull();
 });
@@ -68,6 +70,7 @@ test("changes a project member's role and confirms access removal", async () => 
   vi.stubGlobal("fetch", fetchApi);
 
   render(<Projects accountId={owner.id} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Project settings" }));
   const bob = () => within(screen.getByText("Bob").closest("li"));
   await screen.findByText("Bob");
   fireEvent.change(bob().getByLabelText("Role"), { target: { value: "owner" } });
@@ -110,6 +113,7 @@ test("sends and revokes an invitation from project settings", async () => {
   vi.stubGlobal("fetch", fetchApi);
 
   render(<Projects accountId={owner.id} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Project settings" }));
   fireEvent.change(await screen.findByLabelText("Account email"), { target: { value: "bob@example.com" } });
   fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
   await screen.findByText("bob@example.com");

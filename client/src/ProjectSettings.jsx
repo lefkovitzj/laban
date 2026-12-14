@@ -7,7 +7,7 @@ function MemberAccess({ member, lastOwner, pending, onRoleChange, onRemove }) {
   const [role, setRole] = useState(member.role);
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
 
-  if (lastOwner) return <p className="text-sm text-slate-600">The project must have at least one owner.</p>;
+  if (lastOwner) return <p className="text-sm muted">The project must have at least one owner.</p>;
 
   return (
     <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -17,22 +17,22 @@ function MemberAccess({ member, lastOwner, pending, onRoleChange, onRemove }) {
       }}>
         <label className="flex items-center gap-2">
           Role
-          <select className="rounded border border-slate-400 px-2 py-1" value={role} onChange={(event) => setRole(event.target.value)} disabled={pending}>
+          <select className="button button-compact" value={role} onChange={(event) => setRole(event.target.value)} disabled={pending}>
             <option value="owner">Owner</option>
             <option value="member">Member</option>
           </select>
         </label>
-        <button className="rounded border border-slate-400 px-2 py-1" disabled={pending || role === member.role}>
+        <button className="button button-compact" disabled={pending || role === member.role}>
           Save role
         </button>
       </form>
       {confirmingRemoval ? (
         <>
-          <button className="font-medium text-red-800 underline" disabled={pending} onClick={onRemove}>Confirm removal</button>
-          <button className="underline" disabled={pending} onClick={() => setConfirmingRemoval(false)}>Cancel</button>
+          <button className="text-button danger" disabled={pending} onClick={onRemove}>Confirm removal</button>
+          <button className="text-button" disabled={pending} onClick={() => setConfirmingRemoval(false)}>Cancel</button>
         </>
       ) : (
-        <button className="underline" disabled={pending} onClick={() => setConfirmingRemoval(true)}>Remove access</button>
+        <button className="text-button" disabled={pending} onClick={() => setConfirmingRemoval(true)}>Remove access</button>
       )}
     </div>
   );
@@ -108,21 +108,21 @@ export default function ProjectSettings({
   }
 
   return (
-    <div className="mt-6 space-y-6">
-      <section aria-labelledby="project-settings-title">
-        <h3 id="project-settings-title" className="text-xl font-semibold">Project settings</h3>
+    <div className="workspace-section grid gap-4">
+      <section className="surface" aria-labelledby="project-settings-title">
+        <h3 id="project-settings-title" className="text-xl font-semibold">Project details</h3>
         <form aria-label="Rename project" className="mt-3 grid max-w-sm gap-2" onSubmit={saveName}>
           <label className="grid gap-1">
             Project name
-            <input className="rounded border border-slate-400 p-2" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} required />
+            <input className="field" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} required />
           </label>
           {renameError && <p role="alert">{renameError}</p>}
-          <button className="justify-self-start rounded border border-slate-400 px-3 py-2" disabled={saving || name.trim() === project.name}>
+          <button className="justify-self-start button" disabled={saving || name.trim() === project.name}>
             Save project name
           </button>
         </form>
       </section>
-      <section aria-labelledby="project-access-title">
+      <section className="surface" aria-labelledby="project-access-title">
         <h3 id="project-access-title" className="text-xl font-semibold">Project access</h3>
         {memberError && <p className="mt-3" role="alert">{memberError}</p>}
         {members === null && (
@@ -136,11 +136,11 @@ export default function ProjectSettings({
           ) : <p className="mt-3">Loading project access…</p>
         )}
         {members && (
-          <ul className="mt-3 divide-y divide-slate-200">
+          <ul className="mt-3 divide-y divide-workspace">
             {members.map((member) => (
               <li className="py-3" key={member.id}>
                 <p className="font-medium">{member.display_name}</p>
-                <p className="break-words text-sm text-slate-600">{member.email} · <span className="capitalize">{member.role}</span></p>
+                <p className="break-words text-sm muted">{member.email} · <span className="capitalize">{member.role}</span></p>
                 <MemberAccess
                   member={member}
                   lastOwner={member.role === "owner" && ownerCount === 1}

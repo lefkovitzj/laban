@@ -29,27 +29,33 @@ export default function Account({ account, onSaved }) {
   }
 
   return (
-    <form className="mt-6 grid max-w-sm gap-4" onSubmit={submit} onChange={() => setSaved(false)}>
-      <h2 className="text-xl font-semibold">Account</h2>
-      <label className="grid gap-1">
-        Display name
-        <input className="rounded border border-slate-400 p-2" name="display_name" autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={100} required />
-      </label>
-      <label className="grid gap-1">
-        Email
-        <input className="rounded border border-slate-400 p-2" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} required />
-      </label>
-      {emailChanged && (
-        <label className="grid gap-1">
-          Current password
-          <input className="rounded border border-slate-400 p-2" name="current_password" type="password" autoComplete="current-password" maxLength={128} required />
-        </label>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {saved && <p aria-live="polite">Account saved.</p>}
-      <button className="justify-self-start rounded bg-slate-900 px-4 py-2 text-white" disabled={pending}>
-        Save account
-      </button>
-    </form>
+    <section aria-labelledby="account-title">
+      <header className="workspace-hero">
+        <h2 id="account-title">Account</h2>
+      </header>
+      <div className="surface workspace-section">
+        <form className="grid max-w-lg gap-4" onSubmit={submit} onChange={() => setSaved(false)}>
+          <label className="grid gap-1">
+            Display name
+            <input className="field" name="display_name" autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={100} required />
+          </label>
+          <label className="grid gap-1">
+            Email
+            <input className="field" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} required />
+          </label>
+          {emailChanged && (
+            <label className="grid gap-1">
+              Current password
+              <input className="field" name="current_password" type="password" autoComplete="current-password" maxLength={128} required />
+            </label>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {saved && <p aria-live="polite">Account saved.</p>}
+          <button className="button button-primary justify-self-start" disabled={pending}>
+            Save account
+          </button>
+        </form>
+      </div>
+    </section>
   );
 }

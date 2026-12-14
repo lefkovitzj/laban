@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import BoardForm from "./BoardForm.jsx";
 import { api } from "./api.js";
 
-export default function Boards({ projectId, revision = 0, membershipRevision = 0 }) {
+export function useBoards({ projectId, revision = 0, membershipRevision = 0 }) {
   const [boards, setBoards] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -15,6 +15,7 @@ export default function Boards({ projectId, revision = 0, membershipRevision = 0
   const path = `/projects/${projectId}/boards`;
 
   useEffect(() => {
+    if (projectId == null) return;
     const controller = new AbortController();
     boardLoad.current = controller;
 
@@ -38,7 +39,7 @@ export default function Boards({ projectId, revision = 0, membershipRevision = 0
 
     loadBoards();
     return () => controller.abort();
-  }, [path, loadAttempt, revision, membershipRevision]);
+  }, [path, projectId, loadAttempt, revision, membershipRevision]);
 
   async function saveBoard(data, boardId = null) {
     setSaving(true);
@@ -60,73 +61,97 @@ export default function Boards({ projectId, revision = 0, membershipRevision = 0
     }
   }
 
+  function openBoard(id) {
+    setPanel(null);
+    setSelectedId(id);
+  }
+
+  function reload() {
+    setLoadError("");
+    setPanel(null);
+    setLoadAttempt((current) => current + 1);
+  }
+
+  return { boards, board, loadError, panel, setPanel, saving, saveBoard, openBoard, reload };
+}
+
+export function BoardNavigation({ workspace, active, onOpen }) {
+  const { boards, board, panel, saving } = workspace;
+  if (!boards?.length) return null;
+
   return (
-    <section aria-labelledby="project-boards-title" className="mt-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="project-boards-title" className="text-xl font-semibold">Boards</h3>
-        {boards && panel !== "create" && (
-          <button className="rounded border border-slate-400 px-3 py-2" disabled={saving}
-            onClick={() => setPanel("create")}>New board</button>
+    <details className="board-navigation" open>
+      <summary>Boards</summary>
+      <nav aria-label="Project boards">
+        {boards.map((entry) => (
+          <button key={entry.id} type="button" disabled={saving}
+            aria-current={active && entry.id === board.id && panel !== "create" ? "page" : undefined}
+            onClick={() => onOpen(entry.id)}>
+            {entry.name}
+          </button>
+        ))}
+      </nav>
+    </details>
+  );
+}
+
+export default function Boards({ projectName, workspace }) {
+  const { boards, board, loadError, panel, setPanel, saving, saveBoard, reload } = workspace;
+  const creating = panel === "create";
+  const title = creating ? "Create board" : board?.name ?? projectName;
+
+  return (
+    <section aria-labelledby="active-board-title">
+      <header className="workspace-hero" data-theme={creating ? undefined : board?.theme}>
+        <div className="min-w-0">
+          {(board || creating) && <p className="muted">{projectName}</p>}
+          <h2 id="active-board-title">{title}</h2>
+        </div>
+        {boards && !creating && (
+          <button className="button button-primary" disabled={saving} onClick={() => setPanel("create")}>
+            <span aria-hidden="true">+</span> New board
+          </button>
         )}
-      </div>
+      </header>
       {loadError && (
-        <div className="mt-3">
+        <div className="surface workspace-section">
           <p role="alert">{loadError}</p>
-          <button className="mt-2 underline" onClick={() => {
-            setLoadError("");
-            setLoadAttempt((current) => current + 1);
-          }}>Retry loading boards</button>
+          <button className="text-button mt-2" onClick={reload}>Retry loading boards</button>
         </div>
       )}
-      {boards === null && !loadError && <p className="mt-3 text-slate-600">Loading boards…</p>}
-      {boards?.length === 0 && panel !== "create" && <p className="mt-3 text-slate-600">No boards yet.</p>}
-      {boards?.length > 0 && (
-        <nav aria-label="Project boards" className="mt-3 flex flex-wrap gap-2">
-          {boards.map((entry) => (
-            <button key={entry.id} type="button" disabled={saving} aria-pressed={entry.id === board.id && panel !== "create"}
-              className="max-w-full break-words rounded border border-slate-300 px-3 py-2 aria-pressed:border-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white"
-              onClick={() => {
-                if (entry.id !== board.id || panel === "create") setPanel(null);
-                setSelectedId(entry.id);
-              }}>{entry.name}</button>
-          ))}
-        </nav>
-      )}
-      {panel === "create" ? (
-        <div className="mt-4 rounded border border-slate-200 p-4">
-          <h4 className="mb-3 font-semibold">Create board</h4>
+      {boards === null && !loadError && <p className="workspace-section muted">Loading boards…</p>}
+      {boards?.length === 0 && !creating && <p className="surface workspace-section muted">No boards yet.</p>}
+      {creating ? (
+        <div className="surface workspace-section">
           <BoardForm onSave={saveBoard} onCancel={() => setPanel(null)} saving={saving} />
         </div>
       ) : board && (
-        <section className="mt-4 rounded border border-slate-200 p-4" aria-labelledby="active-board-title">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 id="active-board-title" className="min-w-0 break-words text-lg font-semibold">{board.name}</h4>
-            {panel !== "settings" && (
-              <button className="rounded border border-slate-400 px-3 py-2"
-                onClick={() => setPanel("settings")}>Board settings</button>
-            )}
-          </div>
+        <>
+          <nav className="workspace-tabs" aria-label="Board views">
+            <button aria-current={panel !== "settings" ? "page" : undefined} disabled={saving}
+              onClick={() => setPanel(null)}>Kanban</button>
+            <button aria-current={panel === "settings" ? "page" : undefined} disabled={saving}
+              onClick={() => setPanel("settings")}>Board settings</button>
+          </nav>
           {panel === "settings" ? (
-            <div className="mt-3">
+            <div className="surface">
               <BoardForm key={board.id} board={board} saving={saving} onCancel={() => setPanel(null)}
-                onReload={() => {
-                  setPanel(null);
-                  setLoadAttempt((current) => current + 1);
-                }}
-                onSave={(data) => saveBoard(data, board.id)} />
+                onReload={reload} onSave={(data) => saveBoard(data, board.id)} />
             </div>
           ) : (
-            <ol aria-label="Board columns" className="mt-3 grid auto-cols-[minmax(9rem,1fr)] grid-flow-col gap-2 overflow-x-auto pb-2">
+            <ol aria-label="Board columns" className="kanban">
               {board.columns.map((column) => (
-                <li key={column.id} className="min-h-24 min-w-0 rounded bg-slate-100 p-3">
-                  <h5 className="break-words font-medium">{column.name}</h5>
-                  {column.is_workflow_start && <p className="mt-1 text-xs text-slate-600">Workflow start</p>}
-                  {column.is_completion && <p className="mt-1 text-xs text-slate-600">Completion</p>}
+                <li key={column.id} className="kanban-column">
+                  <div className="kanban-column-header">
+                    <h3>{column.name}</h3>
+                    {column.is_workflow_start && <span>Workflow start</span>}
+                    {column.is_completion && <span>Completion</span>}
+                  </div>
                 </li>
               ))}
             </ol>
           )}
-        </section>
+        </>
       )}
     </section>
   );

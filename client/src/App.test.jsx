@@ -153,18 +153,19 @@ test("refreshes invitations after a Socket.IO event and opens access after accep
   vi.stubGlobal("fetch", fetchApi);
 
   render(<App />);
-  await screen.findByText("No pending invitations.");
   pending = [{ id: 8, project_id: 23, project_name: "Shared work", inviter_name: "Bob" }];
+  await screen.findByRole("button", { name: "Account", exact: true });
   act(() => socket.callbacks.get("connect")());
+  fireEvent.click(await screen.findByRole("button", { name: "Invitations (1 pending)" }));
   await screen.findByText("Invited by Bob");
   const inbox = within(screen.getByRole("region", { name: "Invitations" }));
   fireEvent.click(inbox.getByRole("button", { name: "Accept" }));
-  await screen.findByRole("heading", { name: "Shared work" });
+  await screen.findByRole("button", { name: "Shared work" });
   expect(fetchApi).toHaveBeenCalledWith("/api/invitations/8", expect.objectContaining({
     method: "PATCH",
     body: JSON.stringify({ status: "accepted" }),
   }));
-  await inbox.findByText("No pending invitations.");
+  await screen.findByText("No pending invitations.");
   pending = [{ id: 9, project_id: 24, project_name: "Another project", inviter_name: "Sam" }];
   act(() => socket.callbacks.get("invitations:changed")({ membershipChanged: false }));
   await screen.findByText("Invited by Sam");

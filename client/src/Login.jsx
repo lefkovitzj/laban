@@ -20,18 +20,18 @@ export default function Login({ email, onSignedIn }) {
   }
 
   return (
-    <form className="mt-6 grid max-w-sm gap-4" onSubmit={submit}>
+    <form className="grid max-w-sm gap-4" onSubmit={submit}>
       <h2 className="text-xl font-semibold">Sign in</h2>
       <label className="grid gap-1">
         Email
-        <input className="rounded border border-slate-400 p-2" name="email" type="email" autoComplete="username" defaultValue={email} maxLength={254} required />
+        <input className="field" name="email" type="email" autoComplete="username" defaultValue={email} maxLength={254} required />
       </label>
       <label className="grid gap-1">
         Password
-        <input className="rounded border border-slate-400 p-2" name="password" type="password" autoComplete="current-password" maxLength={128} required />
+        <input className="field" name="password" type="password" autoComplete="current-password" maxLength={128} required />
       </label>
       {error && <p role="alert">{error}</p>}
-      <button className="justify-self-start rounded bg-slate-900 px-4 py-2 text-white" disabled={pending}>
+      <button className="button button-primary justify-self-start" disabled={pending}>
         Sign in
       </button>
     </form>

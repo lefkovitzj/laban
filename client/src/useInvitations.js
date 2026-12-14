@@ -8,6 +8,11 @@ export default function useInvitations(path, revision) {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (path === null) {
+      setItems(null);
+      setLoadError("");
+      return;
+    }
     const controller = new AbortController();
 
     async function load() {

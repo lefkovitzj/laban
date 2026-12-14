@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import Boards from "./Boards.jsx";
+import Boards, { BoardNavigation, useBoards } from "./Boards.jsx";
 import ProjectSettings from "./ProjectSettings.jsx";
 import { api } from "./api.js";
 
@@ -10,6 +10,7 @@ function sortProjects(projects) {
 
 export default function Projects({
   accountId, invitationRevision = 0, membershipRevision = 0, boardRevisions = {},
+  pageContent, onShowWorkspace,
 }) {
   const [projects, setProjects] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
@@ -48,6 +49,7 @@ export default function Projects({
       const project = await api("/projects", { method: "POST", data });
       setProjects((current) => sortProjects([...current.filter((entry) => entry.id !== project.id), project]));
       setSelectedId(project.id);
+      onShowWorkspace?.();
       setLoadAttempt((current) => current + 1);
       form.reset();
     } catch (error) {
@@ -66,71 +68,124 @@ export default function Projects({
   }
 
   return (
-    <section className="mt-8 grid gap-8 md:grid-cols-[14rem_1fr]" aria-label="Projects">
-      <aside className="space-y-4">
-        <nav aria-label="Your projects">
-          <h2 className="mb-2 text-xl font-semibold">Projects</h2>
-          {loadError && (
-            <>
-              <p role="alert">{loadError}</p>
-              <button className="mt-2 underline" onClick={() => {
-                setLoadError("");
-                setLoadAttempt((current) => current + 1);
-              }}>
-                Retry loading projects
-              </button>
-            </>
-          )}
-          {projects === null && !loadError && <p>Loading projects…</p>}
-          {projects?.length === 0 && <p className="text-slate-600">No projects yet.</p>}
-          {projects?.length > 0 && (
-            <ul className="grid gap-1">
-              {projects.map((project) => (
-                <li key={project.id}>
-                  <button
-                    className="w-full break-words rounded px-3 py-2 text-left hover:bg-slate-100 aria-pressed:bg-slate-100 aria-pressed:font-semibold"
-                    aria-pressed={project.id === selected?.id}
-                    onClick={() => setSelectedId(project.id)}
-                  >
-                    {project.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </nav>
-        {projects && (
+    <ProjectWorkspace key={selected?.id ?? "empty"} selected={selected} projects={projects}
+      onSelect={setSelectedId} accountId={accountId} invitationRevision={invitationRevision}
+      membershipRevision={membershipRevision} boardRevision={boardRevisions[selected?.id]}
+      onProjectUpdated={updateProject} onAccessRemoved={() => removeProject(selected.id)}
+      pageContent={pageContent} onShowWorkspace={onShowWorkspace}>
+      {projects && (
+        <details className="project-create" open={projects.length === 0}>
+          <summary><span aria-hidden="true">+</span> New project</summary>
           <form aria-label="Create project" className="grid gap-2" onSubmit={createProject}>
             <label className="grid gap-1">
               Project name
-              <input className="rounded border border-slate-400 p-2" name="name" maxLength={100} required />
+              <input className="field" name="name" maxLength={100} required />
             </label>
             {createError && <p role="alert">{createError}</p>}
-            <button className="justify-self-start rounded bg-slate-900 px-4 py-2 text-white" disabled={creating}>
-              Create project
-            </button>
+            <button className="button button-primary justify-self-start" disabled={creating}>Create project</button>
           </form>
-        )}
-      </aside>
-      {selected && (
-        <section aria-labelledby="selected-project" className="min-w-0">
-          <h2 id="selected-project" className="break-words text-2xl font-semibold">{selected.name}</h2>
-          <p className="mt-1 capitalize text-slate-600">{selected.role}</p>
-          <Boards key={selected.id} projectId={selected.id}
-            revision={boardRevisions[selected.id]} membershipRevision={membershipRevision} />
-          {selected.role === "owner" && (
-            <ProjectSettings
-              key={selected.id}
-              project={selected}
-              accountId={accountId}
-              invitationRevision={invitationRevision}
-              membershipRevision={membershipRevision}
-              onProjectUpdated={updateProject}
-              onAccessRemoved={() => removeProject(selected.id)}
-            />
-          )}
-        </section>
+        </details>
       )}
-    </section>
+      {loadError && (
+        <div className="project-load-error">
+          <p role="alert">{loadError}</p>
+          <button className="text-button mt-2" onClick={() => {
+            setLoadError("");
+            setLoadAttempt((current) => current + 1);
+          }}>Retry loading projects</button>
+        </div>
+      )}
+    </ProjectWorkspace>
+  );
+}
+
+function ProjectWorkspace({
+  selected, projects, onSelect, accountId, invitationRevision, membershipRevision, boardRevision,
+  onProjectUpdated, onAccessRemoved, pageContent, onShowWorkspace, children,
+}) {
+  const [showProjectSettings, setShowProjectSettings] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const workspace = useBoards({ projectId: selected?.id, revision: boardRevision, membershipRevision });
+  const showSettings = showProjectSettings && selected?.role === "owner";
+
+  return (
+    <div className="workspace-layout">
+      <aside className="project-sidebar" aria-labelledby="projects-title">
+        <h2 id="projects-title">Projects</h2>
+        <nav aria-label="Your projects">
+          <ul className="project-list">
+            {projects?.map((project) => {
+              const active = selected?.id === project.id;
+              const expanded = active && !collapsed;
+
+              return (
+                <li key={project.id}>
+                  <button className="project-disclosure" aria-expanded={expanded}
+                    aria-controls={expanded ? "project-navigation" : undefined}
+                    onClick={() => {
+                      if (active && !pageContent) setCollapsed(!collapsed);
+                      else {
+                        onSelect(project.id);
+                        setCollapsed(false);
+                        onShowWorkspace?.();
+                      }
+                    }}>
+                    {project.name}
+                  </button>
+                  {expanded && (
+                    <div id="project-navigation" className="project-links">
+                      {project.role === "owner" && (
+                        <button aria-current={showSettings && !pageContent ? "page" : undefined}
+                          onClick={() => {
+                            setShowProjectSettings(true);
+                            onShowWorkspace?.();
+                          }}>Project settings</button>
+                      )}
+                      <BoardNavigation workspace={workspace} active={!showSettings && !pageContent}
+                        onOpen={(id) => {
+                          workspace.openBoard(id);
+                          setShowProjectSettings(false);
+                          onShowWorkspace?.();
+                        }} />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+        {children}
+      </aside>
+      <main id="workspace" className="workspace-content">
+        {pageContent ?? (selected ? (
+          showSettings ? (
+            <section aria-labelledby="project-settings-page">
+              <header className="workspace-hero">
+                <div>
+                  <p className="muted">{selected.name}</p>
+                  <h2 id="project-settings-page">Project settings</h2>
+                </div>
+                <button className="button" onClick={() => {
+                  setShowProjectSettings(false);
+                  workspace.setPanel(null);
+                }}>Back to board</button>
+              </header>
+              <ProjectSettings project={selected} accountId={accountId} invitationRevision={invitationRevision}
+                membershipRevision={membershipRevision} onProjectUpdated={onProjectUpdated}
+                onAccessRemoved={onAccessRemoved} />
+            </section>
+          ) : (
+            <Boards projectName={selected.name} workspace={workspace} />
+          )
+        ) : (
+          <section className="workspace-hero" aria-labelledby="empty-workspace-title">
+            <div>
+              <h2 id="empty-workspace-title">{projects ? "No projects yet." : "Projects"}</h2>
+              {projects && <p className="muted">Create a project to start organizing boards.</p>}
+            </div>
+          </section>
+        ))}
+      </main>
+    </div>
   );
 }

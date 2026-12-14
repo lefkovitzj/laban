@@ -7,12 +7,13 @@ import Login from "./Login.jsx";
 import Projects from "./Projects.jsx";
 import Registration from "./Registration.jsx";
 import { api } from "./api.js";
+import useInvitations from "./useInvitations.js";
 
 export default function App() {
   const [apiStatus, setApiStatus] = useState("Checking API…");
   const [account, setAccount] = useState(undefined);
   const [showRegistration, setShowRegistration] = useState(false);
-  const [showAccount, setShowAccount] = useState(false);
+  const [page, setPage] = useState(null);
   const [registeredEmail, setRegisteredEmail] = useState("");
   const [sessionError, setSessionError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
@@ -20,6 +21,8 @@ export default function App() {
   const [membershipRevision, setMembershipRevision] = useState(0);
   const [boardRevisions, setBoardRevisions] = useState({});
   const accountId = account?.id;
+  const invitations = useInvitations(account ? "/invitations" : null, invitationRevision);
+  const pendingCount = invitations.items?.length ?? 0;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -97,7 +100,7 @@ export default function App() {
     try {
       await api("/auth/logout", { method: "POST" });
       setAccount(null);
-      setShowAccount(false);
+      setPage(null);
     } catch (error) {
       setSessionError(error.message);
     } finally {
@@ -106,55 +109,68 @@ export default function App() {
   }
 
   return (
-    <main className={`mx-auto px-6 py-16 ${account && !showAccount ? "max-w-6xl" : "max-w-3xl"}`}>
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-4xl font-semibold tracking-tight">Laban</h1>
+    <div className="site-shell">
+      <header className="site-header">
+        <h1 className="brand">
+          <button onClick={() => setPage(null)} type="button" disabled={!account}>
+            <span aria-hidden="true">◈</span> Laban
+          </button>
+        </h1>
         {account && (
-          <nav aria-label="Account navigation" className="flex gap-4">
-            <button className="font-medium underline" aria-expanded={showAccount} onClick={() => setShowAccount(!showAccount)}>
-              Account
+          <nav aria-label="Account navigation" className="site-actions">
+            <span className="signed-in muted">Signed in as {account.display_name}.</span>
+            <button className="button" aria-current={page === "invitations" ? "page" : undefined}
+              aria-label={pendingCount > 0 ? `Invitations (${pendingCount} pending)` : "Invitations"}
+              onClick={() => setPage(page === "invitations" ? null : "invitations")}>
+              Invitations{pendingCount > 0 && <span className="invitation-count" aria-hidden="true">{pendingCount}</span>}
             </button>
-            <button className="font-medium underline" onClick={signOut} disabled={signingOut}>Sign out</button>
+            <button className="button" onClick={signOut} disabled={signingOut}>Sign out</button>
+            <button className="button" aria-current={page === "account" ? "page" : undefined}
+              onClick={() => setPage(page === "account" ? null : "account")}>Account</button>
           </nav>
         )}
       </header>
-      <p className="mt-3 text-slate-600" role="status">{apiStatus}</p>
-      {sessionError && <p className="mt-4" role="alert">{sessionError}</p>}
-      {account === undefined && <p className="mt-4">Checking session…</p>}
-      {account === null && (
-        <>
-          {showRegistration ? (
-            <Registration onRegistered={onRegistered} />
-          ) : (
-            <>
-              {registeredEmail && <p className="mt-4" aria-live="polite">Account created. Sign in to continue.</p>}
-              <Login email={registeredEmail} onSignedIn={onSignedIn} />
-            </>
-          )}
-          <button className="mt-6 block font-medium underline" onClick={() => setShowRegistration(!showRegistration)}>
-            {showRegistration ? "Back to sign in" : "Register"}
-          </button>
-        </>
+      {sessionError && <p className="site-error" role="alert">{sessionError}</p>}
+      {account ? (
+        <Projects key={account.id} accountId={account.id} invitationRevision={invitationRevision}
+          membershipRevision={membershipRevision} boardRevisions={boardRevisions} onShowWorkspace={() => setPage(null)}
+          pageContent={page === "account" ? (
+            <Account account={account} onSaved={setAccount} />
+          ) : page === "invitations" ? (
+            <InvitationInbox invitations={invitations} onAccepted={() => {
+              setMembershipRevision((current) => current + 1);
+            }} />
+          ) : undefined}
+        />
+      ) : (
+        <main className="auth-layout">
+          <section className="workspace-hero auth-hero">
+            <h2>Weekly planner</h2>
+          </section>
+          <section className="surface">
+            {account === undefined ? <p className="muted">Checking session…</p> : showRegistration ? (
+              <Registration onRegistered={onRegistered} />
+            ) : (
+              <>
+                {registeredEmail && <p className="mb-4" aria-live="polite">Account created. Sign in to continue.</p>}
+                <Login email={registeredEmail} onSignedIn={onSignedIn} />
+              </>
+            )}
+            {account === null && (
+              <button className="text-button mt-5" onClick={() => setShowRegistration(!showRegistration)}>
+                {showRegistration ? "Back to sign in" : "Register"}
+              </button>
+            )}
+          </section>
+        </main>
       )}
-      {account && (
-        showAccount ? <Account account={account} onSaved={setAccount} /> : (
-          <>
-            <p className="mt-4">Signed in as {account.display_name}.</p>
-            <InvitationInbox
-              revision={invitationRevision}
-              onAccepted={() => setMembershipRevision((current) => current + 1)}
-            />
-            <Projects
-              key={account.id}
-              accountId={account.id}
-              invitationRevision={invitationRevision}
-              membershipRevision={membershipRevision}
-              boardRevisions={boardRevisions}
-            />
-          </>
-        )
-      )}
-      <a className="mt-6 inline-block font-medium text-slate-900 underline" href="/api/docs">API documentation</a>
-    </main>
+      <footer className="site-footer">
+        <span>Laban project</span>
+        <div>
+          <span role="status">{apiStatus}</span>
+          <a href="/api/docs">API documentation</a>
+        </div>
+      </footer>
+    </div>
   );
 }

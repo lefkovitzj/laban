@@ -47,7 +47,7 @@ test("a project member can create a board with the default columns", async () =>
   fireEvent.click(create.getByRole("button", { name: "Create board" }));
 
   const opened = await screen.findByRole("region", { name: "Weekly work" });
-  const columns = within(opened).getAllByRole("heading", { level: 5 });
+  const columns = within(within(opened).getByRole("list", { name: "Board columns" })).getAllByRole("heading");
   expect(columns.map((column) => column.textContent)).toEqual(["To Do", "Doing", "Done"]);
   expect(fetchApi).toHaveBeenCalledWith(boardsPath, expect.objectContaining({
     method: "POST",
@@ -93,7 +93,7 @@ test("creates an independent ordered workflow and can switch back to the origina
   fireEvent.click(create.getByRole("button", { name: "Create board" }));
 
   const release = within(await screen.findByRole("region", { name: "Release" }));
-  expect(release.getAllByRole("heading", { level: 5 }).map((column) => column.textContent))
+  expect(within(release.getByRole("list", { name: "Board columns" })).getAllByRole("heading").map((column) => column.textContent))
     .toEqual(["Queue", "Review", "Done"]);
   expect(within(release.getByText("Review").closest("li")).getByText("Workflow start")).toBeTruthy();
   expect(within(release.getByText("Done").closest("li")).getByText("Completion")).toBeTruthy();
@@ -135,9 +135,10 @@ test("updates a board's settings and ordered columns without changing retained I
   fireEvent.click(settings.getByRole("button", { name: "Save board settings" }));
 
   const updated = within(await screen.findByRole("region", { name: "Next week" }));
-  expect(updated.getAllByRole("heading", { level: 5 }).map((heading) => heading.textContent))
+  expect(within(updated.getByRole("list", { name: "Board columns" })).getAllByRole("heading").map((heading) => heading.textContent))
     .toEqual(["Done", "Review", "Published"]);
   expect(within(updated.getByText("Published").closest("li")).getByText("Completion")).toBeTruthy();
+  expect(updated.getByRole("heading", { name: "Next week" }).closest("header").dataset.theme).toBe("slate");
   expect(fetchApi).toHaveBeenCalledWith(`${boardsPath}/31/settings`, expect.objectContaining({
     method: "PUT",
     body: JSON.stringify({
@@ -201,4 +202,24 @@ test("keeps a board draft when creation fails and only shows boards for the sele
   fireEvent.click(screen.getByRole("button", { name: "Studio" }));
   await screen.findByRole("region", { name: "Studio jobs" });
   expect(screen.queryByRole("button", { name: "Weekly work" })).toBeNull();
+});
+
+test("collapses project navigation without changing the board in the workspace", async () => {
+  const existingBoards = [board(31, "Weekly work", ["Doing"]), board(32, "Archive", ["Done"])];
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async (path) => Response.json(
+    path === "/api/projects" ? [project] : existingBoards,
+  )));
+
+  render(<Projects accountId={7} />);
+  const disclosure = await screen.findByRole("button", { name: "Shared work" });
+  const navigation = await screen.findByRole("navigation", { name: "Project boards" });
+  fireEvent.click(within(navigation).getByRole("button", { name: "Archive" }));
+  expect(screen.getByRole("region", { name: "Archive" })).toBeTruthy();
+
+  fireEvent.click(disclosure);
+  expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("navigation", { name: "Project boards" })).toBeNull();
+  expect(screen.getByRole("region", { name: "Archive" })).toBeTruthy();
+  fireEvent.click(disclosure);
+  expect(screen.getByRole("button", { name: "Archive" }).getAttribute("aria-current")).toBe("page");
 });

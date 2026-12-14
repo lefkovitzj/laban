@@ -44,14 +44,14 @@ export default function ProjectInvitations({ projectId, revision }) {
   }
 
   return (
-    <section aria-labelledby="project-invitations-title">
+    <section className="surface" aria-labelledby="project-invitations-title">
       <h3 id="project-invitations-title" className="text-xl font-semibold">Project invitations</h3>
       <form className="mt-3 grid max-w-sm gap-2" onSubmit={send}>
         <label className="grid gap-1">
           Account email
-          <input className="rounded border border-slate-400 p-2" name="email" type="email" maxLength={254} required />
+          <input className="field" name="email" type="email" maxLength={254} required />
         </label>
-        <button className="justify-self-start rounded bg-slate-900 px-4 py-2 text-white" disabled={pending}>
+        <button className="button button-primary justify-self-start" disabled={pending}>
           Send invitation
         </button>
       </form>
@@ -59,20 +59,20 @@ export default function ProjectInvitations({ projectId, revision }) {
       {error && <p className="mt-3" role="alert">{error}</p>}
       {loadError && (
         <p className="mt-3" role="alert">
-          {loadError} <button className="underline" onClick={refresh}>Retry</button>
+          {loadError} <button className="text-button" onClick={refresh}>Retry</button>
         </p>
       )}
       {items === null && !loadError && <p className="mt-3">Loading project invitations…</p>}
-      {items?.length === 0 && <p className="mt-3 text-slate-600">No pending project invitations.</p>}
+      {items?.length === 0 && <p className="mt-3 muted">No pending project invitations.</p>}
       {items?.length > 0 && (
-        <ul className="mt-3 divide-y divide-slate-200">
+        <ul className="mt-3 divide-y divide-workspace">
           {items.map((invitation) => (
             <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div>
                 <p className="font-medium">{invitation.recipient_name}</p>
-                <p className="break-words text-sm text-slate-600">{invitation.recipient_email}</p>
+                <p className="break-words text-sm muted">{invitation.recipient_email}</p>
               </div>
-              <button className="underline" disabled={pending} onClick={() => revoke(invitation.id)}>Revoke invitation</button>
+              <button className="text-button" disabled={pending} onClick={() => revoke(invitation.id)}>Revoke invitation</button>
             </li>
           ))}
         </ul>

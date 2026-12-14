@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-const inputClass = "min-w-0 rounded border border-slate-400 bg-white p-2";
-const buttonClass = "rounded border border-slate-400 px-3 py-2 disabled:opacity-50";
+const inputClass = "field min-w-0";
+const buttonClass = "button";
 const defaultColumns = [
   { key: "draft-1", name: "To Do", is_workflow_start: false, is_completion: false },
   { key: "draft-2", name: "Doing", is_workflow_start: true, is_completion: false },
@@ -43,7 +43,7 @@ function ColumnSetup({ columns, setColumns }) {
   }
 
   return (
-    <fieldset className="grid min-w-0 gap-3 rounded border border-slate-200 p-3">
+    <fieldset className="grid min-w-0 gap-3 rounded border border-workspace p-3">
       <legend className="px-1 font-medium">Columns</legend>
       <ol className="space-y-2">
         {columns.map((column, index) => (
@@ -168,10 +168,10 @@ function BoardFields({ board, nameInput, onEdit, onSave, onCancel, onReload, sav
           <input className={inputClass} name="background" defaultValue={initialBoard?.background_image_key ?? ""}
             placeholder="Inherit from project" maxLength={128} />
         </label>
-        <p className="text-sm text-slate-600">Appearance and calendar publishing take effect when those features are available.</p>
+        <p className="text-sm muted">Appearance and calendar publishing take effect when those features are available.</p>
         {error && <p role="alert">{error.message}</p>}
         <div className="flex flex-wrap gap-2">
-          <button className="rounded bg-slate-900 px-4 py-2 text-white">
+          <button className="button button-primary">
             {saving ? "Saving…" : creating ? "Create board" : "Save board settings"}
           </button>
           <button type="button" className={buttonClass} onClick={onCancel}>Cancel</button>
