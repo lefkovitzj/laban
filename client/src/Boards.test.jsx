@@ -14,7 +14,14 @@ function board(id, name, names = []) {
     theme: null,
     background_image_key: null,
     publish_to_google_calendar: null,
-    columns: names.map((column, index) => ({ id: index + 1, position: index, name: column })),
+    settings_version: "a".repeat(64),
+    columns: names.map((column, index) => ({
+      id: index + 1,
+      position: index,
+      name: column,
+      is_workflow_start: column === "Doing",
+      is_completion: column === "Done",
+    })),
   };
 }
 
@@ -94,12 +101,17 @@ test("creates an independent ordered workflow and can switch back to the origina
   expect(within(screen.getByRole("region", { name: "Weekly work" })).getByText("Doing")).toBeTruthy();
 });
 
-test("updates a board's name and overrides without replacing its columns", async () => {
+test("updates a board's settings and ordered columns without changing retained IDs", async () => {
   const savedBoard = board(31, "Weekly work", ["To Do", "Doing", "Done"]);
   const fetchApi = vi.fn().mockImplementation(async (path, options) => {
     if (path === "/api/projects") return Response.json([project]);
     if (path === boardsPath) return Response.json([savedBoard]);
-    return Response.json({ ...savedBoard, ...JSON.parse(options.body) });
+    const data = JSON.parse(options.body);
+    return Response.json({
+      ...savedBoard,
+      ...data,
+      columns: data.columns.map((column, position) => ({ ...column, id: column.id ?? 4, position })),
+    });
   });
   vi.stubGlobal("fetch", fetchApi);
 
@@ -111,10 +123,21 @@ test("updates a board's name and overrides without replacing its columns", async
   fireEvent.change(settings.getByLabelText("Board theme"), { target: { value: "slate" } });
   fireEvent.change(settings.getByLabelText("Background image key"), { target: { value: "workshop" } });
   fireEvent.change(settings.getByLabelText("Google Calendar publishing"), { target: { value: "disabled" } });
+  fireEvent.click(settings.getByRole("button", { name: "Remove column 1" }));
+  fireEvent.change(settings.getByLabelText("Column 1 name"), { target: { value: "Review" } });
+  fireEvent.click(settings.getByRole("button", { name: "Move column 1 down" }));
+  fireEvent.click(settings.getByRole("button", { name: "Add column" }));
+  fireEvent.change(settings.getByLabelText("Column 3 name"), { target: { value: "Published" } });
+  const completion = settings.getByLabelText("Completion column");
+  fireEvent.change(completion, { target: {
+    value: within(completion).getByRole("option", { name: "Published" }).value,
+  } });
   fireEvent.click(settings.getByRole("button", { name: "Save board settings" }));
 
   const updated = within(await screen.findByRole("region", { name: "Next week" }));
-  expect(updated.getByText("Doing")).toBeTruthy();
+  expect(updated.getAllByRole("heading", { level: 5 }).map((heading) => heading.textContent))
+    .toEqual(["Done", "Review", "Published"]);
+  expect(within(updated.getByText("Published").closest("li")).getByText("Completion")).toBeTruthy();
   expect(fetchApi).toHaveBeenCalledWith(`${boardsPath}/31/settings`, expect.objectContaining({
     method: "PUT",
     body: JSON.stringify({
@@ -122,12 +145,39 @@ test("updates a board's name and overrides without replacing its columns", async
       theme: "slate",
       background_image_key: "workshop",
       publish_to_google_calendar: false,
+      settings_version: savedBoard.settings_version,
+      columns: [
+        { id: 3, name: "Done", is_workflow_start: false, is_completion: false },
+        { id: 2, name: "Review", is_workflow_start: true, is_completion: false },
+        { name: "Published", is_workflow_start: false, is_completion: true },
+      ],
     }),
   }));
 
   fireEvent.click(updated.getByRole("button", { name: "Board settings" }));
   expect(screen.getByLabelText("Board theme").value).toBe("slate");
   expect(screen.getByLabelText("Google Calendar publishing").value).toBe("disabled");
+});
+
+test("keeps a stale settings draft until the user chooses to reload", async () => {
+  let savedBoard = board(31, "Weekly work", ["Queue"]);
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async (path, options) => {
+    if (path === "/api/projects") return Response.json([project]);
+    if (path === boardsPath) return Response.json([savedBoard]);
+    savedBoard = board(31, "Current settings", ["Doing"]);
+    return Response.json({ detail: "Board settings changed while you were editing." }, { status: 409 });
+  }));
+
+  render(<Projects accountId={7} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Board settings" }));
+  expect(screen.getByRole("button", { name: "Remove column 1" }).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Column 1 name"), { target: { value: "Draft" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save board settings" }));
+
+  expect((await screen.findByRole("alert")).textContent).toBe("Board settings changed while you were editing.");
+  expect(screen.getByLabelText("Column 1 name").value).toBe("Draft");
+  fireEvent.click(screen.getByRole("button", { name: "Discard draft and reload board" }));
+  expect(within(await screen.findByRole("region", { name: "Current settings" })).getByText("Doing")).toBeTruthy();
 });
 
 test("keeps a board draft when creation fails and only shows boards for the selected project", async () => {

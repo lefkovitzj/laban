@@ -69,11 +69,13 @@ export default function App() {
     socket.on("connect", refresh);
     socket.on("invitations:changed", refresh);
     socket.on("boards:created", refreshBoards);
+    socket.on("boards:updated", refreshBoards);
     socket.connect();
     return () => {
       socket.off("connect", refresh);
       socket.off("invitations:changed", refresh);
       socket.off("boards:created", refreshBoards);
+      socket.off("boards:updated", refreshBoards);
       socket.disconnect();
     };
   }, [accountId]);

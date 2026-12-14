@@ -170,7 +170,7 @@ test("refreshes invitations after a Socket.IO event and opens access after accep
   await screen.findByText("Invited by Sam");
 });
 
-test("refreshes boards only for the project in a creation event and catches up after reconnecting", async () => {
+test("refreshes boards after project events and catches up after reconnecting", async () => {
   const original = { id: 31, project_id: 23, name: "This week", columns: [] };
   const boards = [original];
   const boardsPath = "/api/projects/23/boards";
@@ -197,10 +197,51 @@ test("refreshes boards only for the project in a creation event and catches up a
   await screen.findByRole("button", { name: "Next week" });
   expect(screen.getByRole("region", { name: "This week" })).toBeTruthy();
 
+  boards[0] = { ...original, columns: [{ id: 1, name: "Review" }] };
+  act(() => socket.callbacks.get("boards:updated")({ projectId: 23, boardId: 31 }));
+  await within(screen.getByRole("region", { name: "This week" })).findByRole("heading", { name: "Review" });
+
   boards.push({ ...original, id: 33, name: "Later" });
   act(() => socket.callbacks.get("connect")());
   await screen.findByRole("button", { name: "Later" });
   expect(screen.getAllByRole("button", { name: "Next week" })).toHaveLength(1);
+});
+
+test("shows remote column additions and removals in open settings while preserving an edited draft", async () => {
+  const boardsPath = "/api/projects/23/boards";
+  let board = {
+    id: 31, project_id: 23, name: "This week", settings_version: "original",
+    columns: [{ id: 1, name: "Queue" }, { id: 2, name: "Review" }],
+  };
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async (path) => {
+    if (path === "/api/auth/me") return Response.json({ id: 2, display_name: "Alice" });
+    if (path === "/api/projects") return Response.json([{ id: 23, name: "Shared work", role: "member" }]);
+    if (path === "/api/invitations") return Response.json([]);
+    if (path === boardsPath) return Response.json([board]);
+    return new Response(null, { status: 200 });
+  }));
+
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Board settings" }));
+  expect(screen.getByLabelText("Column 2 name").value).toBe("Review");
+
+  board = {
+    ...board, settings_version: "remote-change",
+    columns: [{ id: 1, name: "Queue" }, { id: 3, name: "Done" }, { id: 4, name: "Archive" }],
+  };
+  const update = { projectId: 23, boardId: 31 };
+  await act(async () => socket.callbacks.get("boards:updated")(update));
+  expect(screen.getAllByRole("textbox", { name: /Column \d+ name/ }).map((input) => input.value))
+    .toEqual(["Queue", "Done", "Archive"]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Add column" }));
+  fireEvent.change(screen.getByLabelText("Column 4 name"), { target: { value: "Draft" } });
+  board = { ...board, settings_version: "latest", columns: [{ id: 5, name: "Published" }] };
+  await act(async () => socket.callbacks.get("boards:updated")(update));
+  expect(screen.getByLabelText("Column 4 name").value).toBe("Draft");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("heading", { name: "Published" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Archive" })).toBeNull();
 });
 
 test("a board creation event during a save cannot overwrite the saved board with an older list", async () => {

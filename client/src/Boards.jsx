@@ -109,6 +109,10 @@ export default function Boards({ projectId, revision = 0, membershipRevision = 0
           {panel === "settings" ? (
             <div className="mt-3">
               <BoardForm key={board.id} board={board} saving={saving} onCancel={() => setPanel(null)}
+                onReload={() => {
+                  setPanel(null);
+                  setLoadAttempt((current) => current + 1);
+                }}
                 onSave={(data) => saveBoard(data, board.id)} />
             </div>
           ) : (
