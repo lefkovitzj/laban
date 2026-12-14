@@ -7,7 +7,7 @@ from sqlalchemy.dialects import postgresql
 
 from main import app
 from models import AccountRecord, BoardColumnRecord, BoardRecord
-from realtime import notify_board_created
+from realtime import notify_board_created, notify_board_updated, socket_server
 from services import boards, projects
 
 client = TestClient(app)
@@ -36,7 +36,9 @@ def test_board_creation_uses_default_columns_and_the_authenticated_account():
     notify.assert_awaited_once_with(23, 31)
     assert response.status_code == 201
     assert response.headers["cache-control"] == "no-store"
-    assert response.json() == {
+    data = response.json()
+    assert data.pop("settings_version") == create.call_args.args[2].settings_version
+    assert data == {
         "id": 31,
         "project_id": 23,
         "name": "Weekly work",
@@ -217,7 +219,25 @@ def test_board_creation_does_not_publish_when_the_write_fails():
     notify.assert_not_awaited()
 
 
-def test_board_creation_reaches_each_live_session_of_current_project_members():
+@pytest.mark.parametrize(("host", "origin", "allowed"), [
+    ("127.0.0.1:8000", "http://127.0.0.1:8000", True),
+    ("localhost:8000", "http://localhost:8000", True),
+    ("[::1]:8000", "http://[::1]:8000", True),
+    ("laban.example.com", "https://laban.example.com", True),
+    ("laban.example.com", "http://laban.example.com", False),
+    ("localhost:8000", "http://localhost:5173", False),
+    ("localhost:8000", "https://other.example.com", False),
+])
+def test_socket_transport_accepts_same_origin_loopback_http_in_a_standard_deployment(monkeypatch, host, origin, allowed):
+    monkeypatch.delenv("DEV_MODE", raising=False)
+    origins = socket_server.eio._cors_allowed_origins({"HTTP_HOST": host, "HTTP_ORIGIN": origin})
+    assert (origin in origins) is allowed
+
+
+@pytest.mark.parametrize(
+    ("notify", "event"), [(notify_board_created, "boards:created"), (notify_board_updated, "boards:updated")]
+)
+def test_board_events_reach_each_live_session_of_current_project_members(notify, event):
     rooms = {
         "account:7": [("first", "engine-1"), ("second", "engine-2"), ("expired", "engine-3")],
         "account:8": [("other-member", "engine-4")],
@@ -237,14 +257,14 @@ def test_board_creation_reaches_each_live_session_of_current_project_members():
         patch("realtime.socket_server.disconnect", new_callable=AsyncMock) as disconnect,
         patch("realtime.socket_server.emit", new_callable=AsyncMock) as emit,
     ):
-        asyncio.run(notify_board_created(23, 31))
+        asyncio.run(notify(23, 31))
 
     members.assert_called_once_with(23)
     assert sockets.call_args_list == [call("/", "account:7"), call("/", "account:8")]
     assert call("outsider") not in get_session.await_args_list
     disconnect.assert_awaited_once_with("expired")
     assert emit.await_args_list == [
-        call("boards:created", {"projectId": 23, "boardId": 31}, to=sid)
+        call(event, {"projectId": 23, "boardId": 31}, to=sid)
         for sid in ("first", "second", "other-member")
     ]
 
@@ -265,3 +285,102 @@ def test_updating_board_settings_preserves_column_identity():
     assert updated.theme is None
     assert updated.publish_to_google_calendar is True
     assert updated.columns == [column]
+
+
+def test_board_settings_update_reorders_and_renames_saved_columns_atomically():
+    doing = BoardColumnRecord(id=41, position=0, name="Doing", is_workflow_start=True, is_completion=False)
+    done = BoardColumnRecord(id=42, position=1, name="Done", is_workflow_start=False, is_completion=True)
+    removed = BoardColumnRecord(id=43, position=2, name="Unused", is_workflow_start=False, is_completion=False)
+    board = BoardRecord(id=31, project_id=23, name="Work", columns=[doing, done, removed])
+    version = board.settings_version
+    url = f"{BOARDS_URL}/31/settings"
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.boards.sessions.begin") as begin,
+        patch("services.boards.lock_project_for_member") as lock,
+        patch("controllers.boards.notify_board_updated", new_callable=AsyncMock) as notify,
+    ):
+        session = begin.return_value.__enter__.return_value
+        session.scalar.return_value = board
+
+        def check_markers_released():
+            assert doing.is_workflow_start is False
+            assert done.is_completion is False
+            assert [column.id for column in board.columns] == [41, 42, 43]
+
+        def commit(*_):
+            assert board.columns[-1].id is None
+            board.columns[-1].id = 44
+
+        session.flush.side_effect = check_markers_released
+        begin.return_value.__exit__.side_effect = commit
+        response = client.put(url, headers=HEADERS, json={
+            "name": "Renamed",
+            "settings_version": version,
+            "columns": [
+                {"id": 42, "name": "Review", "is_workflow_start": True},
+                {"id": 41, "name": "Published"},
+                {"name": "Closed", "is_completion": True},
+            ],
+        })
+
+    assert response.status_code == 200
+    assert response.json()["settings_version"] != version
+    assert response.json()["name"] == "Renamed"
+    assert [(column.id, column.name, column.position) for column in board.columns] == [
+        (42, "Review", 0), (41, "Published", 1), (44, "Closed", 2),
+    ]
+    assert board.columns[0] is done and board.columns[1] is doing
+    assert done.is_workflow_start is True and board.columns[2].is_completion is True
+    lock.assert_called_once_with(session, 23, 7)
+    session.flush.assert_called_once_with()
+    notify.assert_awaited_once_with(23, 31)
+
+
+@pytest.mark.parametrize(
+    ("columns", "version"),
+    [
+        ([], "a" * 64),
+        ([{"name": "Queue"}, {"name": " queue "}], "a" * 64),
+        ([{"id": 41, "name": "Queue"}, {"id": 41, "name": "Closed"}], "a" * 64),
+        ([{"name": "Queue"}], None),
+    ],
+)
+def test_board_update_rejects_invalid_layouts(columns, version):
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.boards.update_board") as update,
+    ):
+        response = client.put(
+            f"{BOARDS_URL}/31/settings", headers=HEADERS,
+            json={"name": "Work", "settings_version": version, "columns": columns},
+        )
+
+    assert response.status_code == 422
+    update.assert_not_called()
+
+
+@pytest.mark.parametrize(("stale", "status"), [(True, 409), (False, 422)])
+def test_board_update_rejects_stale_settings_or_columns_from_another_board(stale, status):
+    column = BoardColumnRecord(id=41, position=0, name="Doing", is_workflow_start=True, is_completion=False)
+    board = BoardRecord(id=31, project_id=23, name="Work", columns=[column])
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.boards.sessions.begin") as begin,
+        patch("services.boards.lock_project_for_member"),
+        patch("controllers.boards.notify_board_updated", new_callable=AsyncMock) as notify,
+    ):
+        session = begin.return_value.__enter__.return_value
+        session.scalar.return_value = board
+        response = client.put(f"{BOARDS_URL}/31/settings", headers=HEADERS, json={
+            "name": "Renamed",
+            "settings_version": "0" * 64 if stale else board.settings_version,
+            "columns": [{"id": 99, "name": "Out of scope"}],
+        })
+
+    assert response.status_code == status
+    assert board.name == "Work"
+    assert board.columns == [column]
+    assert column.is_workflow_start
+    session.flush.assert_not_called()
+    notify.assert_not_awaited()

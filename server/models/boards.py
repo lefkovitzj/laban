@@ -1,3 +1,6 @@
+import json
+from hashlib import sha256
+
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
@@ -30,6 +33,20 @@ class BoardRecord(Base):
         passive_deletes=True,
         lazy="selectin",
     )
+
+    @property
+    def settings_version(self) -> str:
+        settings = (
+            self.name,
+            self.theme,
+            self.background_image_key,
+            self.publish_to_google_calendar,
+            [
+                (column.id, column.name, column.position, column.is_workflow_start, column.is_completion)
+                for column in self.columns
+            ],
+        )
+        return sha256(json.dumps(settings).encode()).hexdigest()
 
 
 class BoardColumnRecord(Base):

@@ -19,7 +19,7 @@ from controllers.system import database_error, validation_error
 from controllers.system import router as system_router
 from database import initialize_schema
 from realtime import socket_app
-from services.boards import BoardNotFoundError
+from services.boards import BoardError
 from services.invitations import InvitationError
 from services.projects import ProjectError
 
@@ -42,7 +42,7 @@ app.mount("/api/socket.io", socket_app)
 app.add_exception_handler(RequestValidationError, validation_error)
 app.add_exception_handler(OperationalError, database_error)
 app.add_exception_handler(ProjectError, project_error)
-app.add_exception_handler(BoardNotFoundError, board_error)
+app.add_exception_handler(BoardError, board_error)
 app.add_exception_handler(InvitationError, invitation_error)
 
 

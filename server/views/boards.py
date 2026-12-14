@@ -1,6 +1,7 @@
+from collections.abc import Sequence
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class BoardSettings(BaseModel):
@@ -28,6 +29,19 @@ class BoardColumnInput(BaseModel):
     is_completion: bool = False
 
 
+class BoardColumnUpdate(BoardColumnInput):
+    id: int | None = Field(default=None, gt=0, le=2**63 - 1, strict=True)
+
+
+def validate_columns(columns: Sequence[BoardColumnInput]) -> None:
+    if len({column.name.casefold() for column in columns}) != len(columns):
+        raise ValueError("Column names must be unique within a board.")
+    if sum(column.is_workflow_start for column in columns) > 1:
+        raise ValueError("Designate at most one workflow start column.")
+    if sum(column.is_completion for column in columns) > 1:
+        raise ValueError("Designate at most one completion column.")
+
+
 def default_columns() -> list[BoardColumnInput]:
     return [
         BoardColumnInput(name="To Do"),
@@ -42,13 +56,28 @@ class BoardCreate(BoardSettings):
     @field_validator("columns")
     @classmethod
     def validate_columns(cls, columns: list[BoardColumnInput]) -> list[BoardColumnInput]:
-        if len({column.name.casefold() for column in columns}) != len(columns):
-            raise ValueError("Column names must be unique within a board.")
-        if sum(column.is_workflow_start for column in columns) > 1:
-            raise ValueError("Designate at most one workflow start column.")
-        if sum(column.is_completion for column in columns) > 1:
-            raise ValueError("Designate at most one completion column.")
+        validate_columns(columns)
         return columns
+
+
+class BoardUpdate(BoardSettings):
+    settings_version: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    columns: list[BoardColumnUpdate] | None = Field(
+        default=None,
+        min_length=1,
+        description="Ordered layout. Omit an existing column to remove it and omit an ID to create a column.",
+    )
+
+    @model_validator(mode="after")
+    def validate_layout(self) -> "BoardUpdate":
+        if self.columns is not None:
+            if self.settings_version is None:
+                raise ValueError("A board settings version is required to edit columns.")
+            validate_columns(self.columns)
+            ids = [column.id for column in self.columns if column.id is not None]
+            if len(set(ids)) != len(ids):
+                raise ValueError("Each existing column may appear only once.")
+        return self
 
 
 class BoardColumn(BoardColumnInput):
@@ -63,4 +92,5 @@ class Board(BoardSettings):
 
     id: int
     project_id: int
+    settings_version: str
     columns: list[BoardColumn]

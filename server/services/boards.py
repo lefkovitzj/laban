@@ -2,12 +2,24 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from database import sessions
-from models import BoardRecord
+from models import BoardColumnRecord, BoardRecord
 
 from .projects import lock_project_for_member, require_project_access
 
 
-class BoardNotFoundError(Exception):
+class BoardError(Exception):
+    pass
+
+
+class BoardNotFoundError(BoardError):
+    pass
+
+
+class BoardSettingsChangedError(BoardError):
+    pass
+
+
+class BoardColumnNotFoundError(BoardError):
     pass
 
 
@@ -43,6 +55,39 @@ def create_board(project_id: int, account_id: int, board: BoardRecord) -> BoardR
     return board
 
 
+def _update_columns(session: Session, board: BoardRecord, drafts: list[BoardColumnRecord]) -> None:
+    existing = {column.id: column for column in board.columns}
+    retained = {draft.id: draft for draft in drafts if draft.id is not None}
+    if retained.keys() - existing.keys():
+        raise BoardColumnNotFoundError
+
+    # Clear outgoing markers first so the partial unique indexes allow the new holders.
+    release_markers = False
+    for column in board.columns:
+        draft = retained.get(column.id)
+        if column.is_workflow_start and (draft is None or not draft.is_workflow_start):
+            column.is_workflow_start = False
+            release_markers = True
+        if column.is_completion and (draft is None or not draft.is_completion):
+            column.is_completion = False
+            release_markers = True
+    if release_markers:
+        session.flush()
+
+    columns = []
+    for draft in drafts:
+        column = existing.get(draft.id)
+        if column is None:
+            columns.append(draft)
+            continue
+        column.name = draft.name
+        column.position = draft.position
+        column.is_workflow_start = draft.is_workflow_start
+        column.is_completion = draft.is_completion
+        columns.append(column)
+    board.columns = columns
+
+
 def update_board(
     project_id: int,
     board_id: int,
@@ -52,10 +97,16 @@ def update_board(
     theme: str | None,
     background_image_key: str | None,
     publish_to_google_calendar: bool | None,
+    settings_version: str | None = None,
+    columns: list[BoardColumnRecord] | None = None,
 ) -> BoardRecord:
     with sessions.begin() as session:
         lock_project_for_member(session, project_id, account_id)
         board = _find_board(session, project_id, board_id)
+        if (settings_version is not None or columns is not None) and board.settings_version != settings_version:
+            raise BoardSettingsChangedError
+        if columns is not None:
+            _update_columns(session, board, columns)
         board.name = name
         board.theme = theme
         board.background_image_key = background_image_key
