@@ -41,8 +41,10 @@ def require_project_access(
     return project, role
 
 
-def lock_project_for_owner(session: Session, project_id: int, account_id: int) -> ProjectRecord:
-    # Serialize writes to project access and recheck the role after obtaining the lock.
+def lock_project_for_member(
+    session: Session, project_id: int, account_id: int, *, owner_only: bool = False
+) -> ProjectRecord:
+    # Serialize with membership changes and recheck access after obtaining the lock.
     project_id_locked = session.scalar(
         select(ProjectRecord.id)
         .join(ProjectMembership, ProjectMembership.project_id == ProjectRecord.id)
@@ -51,8 +53,12 @@ def lock_project_for_owner(session: Session, project_id: int, account_id: int) -
     )
     if project_id_locked is None:
         raise ProjectNotFoundError
-    project, _ = require_project_access(session, project_id, account_id, owner_only=True)
+    project, _ = require_project_access(session, project_id, account_id, owner_only=owner_only)
     return project
+
+
+def lock_project_for_owner(session: Session, project_id: int, account_id: int) -> ProjectRecord:
+    return lock_project_for_member(session, project_id, account_id, owner_only=True)
 
 
 def create_project(account_id: int, name: str) -> tuple[ProjectRecord, ProjectRole]:
@@ -99,6 +105,14 @@ def list_members(project_id: int, account_id: int) -> list[tuple[AccountRecord, 
             .order_by(AccountRecord.display_name, AccountRecord.id)
         )
         return [(account, role) for account, role in rows]
+
+
+def project_member_ids(project_id: int) -> list[int]:
+    with sessions() as session:
+        result = session.scalars(
+            select(ProjectMembership.account_id).where(ProjectMembership.project_id == project_id)
+        )
+        return list(result)
 
 
 def _member_for_change(

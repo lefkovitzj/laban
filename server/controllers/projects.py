@@ -12,11 +12,11 @@ from .authentication import CurrentAccount
 ResourceId = Annotated[int, Path(gt=0, le=2**63 - 1)]
 
 
-def _no_store(response: Response) -> None:
+def no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
 
-router = APIRouter(prefix="/api/projects", tags=["projects"], dependencies=[Depends(_no_store)])
+router = APIRouter(prefix="/api/projects", tags=["projects"], dependencies=[Depends(no_store)])
 
 PROJECT_ERRORS = {
     projects.ProjectNotFoundError: (404, "Project not found."),

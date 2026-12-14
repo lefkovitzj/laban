@@ -9,6 +9,8 @@ from sqlalchemy.exc import OperationalError
 
 from controllers.accounts import router as accounts_router
 from controllers.authentication import router as authentication_router
+from controllers.boards import board_error
+from controllers.boards import router as boards_router
 from controllers.invitations import invitation_error
 from controllers.invitations import router as invitations_router
 from controllers.projects import project_error
@@ -17,6 +19,7 @@ from controllers.system import database_error, validation_error
 from controllers.system import router as system_router
 from database import initialize_schema
 from realtime import socket_app
+from services.boards import BoardNotFoundError
 from services.invitations import InvitationError
 from services.projects import ProjectError
 
@@ -32,12 +35,14 @@ app = FastAPI(
 app.include_router(accounts_router)
 app.include_router(authentication_router)
 app.include_router(projects_router)
+app.include_router(boards_router)
 app.include_router(invitations_router)
 app.include_router(system_router)
 app.mount("/api/socket.io", socket_app)
 app.add_exception_handler(RequestValidationError, validation_error)
 app.add_exception_handler(OperationalError, database_error)
 app.add_exception_handler(ProjectError, project_error)
+app.add_exception_handler(BoardNotFoundError, board_error)
 app.add_exception_handler(InvitationError, invitation_error)
 
 

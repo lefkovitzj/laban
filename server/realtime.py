@@ -7,8 +7,10 @@ from starlette.concurrency import run_in_threadpool
 
 from controllers.authentication import SESSION_COOKIE
 from services.authentication import session_account_for_digest, session_token_digest
+from services.projects import project_member_ids
 
 INVITATIONS_CHANGED = "invitations:changed"
+BOARD_CREATED = "boards:created"
 logger = logging.getLogger(__name__)
 
 
@@ -47,21 +49,41 @@ async def connect(sid: str, environ: dict, _auth: dict | None = None) -> bool:
     return True
 
 
+async def _is_active_account_connection(sid: str, account_id: int) -> bool:
+    try:
+        connection = await socket_server.get_session(sid)
+    except KeyError:
+        return False
+    digest = connection.get("digest")
+    account = await run_in_threadpool(session_account_for_digest, digest) if digest else None
+    if account is None or account.id != account_id:
+        await socket_server.disconnect(sid)
+        return False
+    return True
+
+
 async def notify_invitations(account_ids: set[int], *, membership_changed: bool = False) -> None:
     try:
         for account_id in account_ids:
             room = _account_room(account_id)
             for sid, _ in socket_server.manager.get_participants("/", room):
-                try:
-                    connection = await socket_server.get_session(sid)
-                except KeyError:
-                    continue
-                account = await run_in_threadpool(session_account_for_digest, connection["digest"])
-                if account is None or account.id != account_id:
-                    await socket_server.disconnect(sid)
+                await _is_active_account_connection(sid, account_id)
             await socket_server.emit(
                 INVITATIONS_CHANGED, {"membershipChanged": membership_changed}, to=room
             )
     except Exception:
         # The invitation is already committed. Reconnecting clients fetch the pending list.
         logger.exception("Unable to publish an invitation update")
+
+
+async def notify_board_created(project_id: int, board_id: int) -> None:
+    try:
+        account_ids = await run_in_threadpool(project_member_ids, project_id)
+        for account_id in account_ids:
+            room = _account_room(account_id)
+            for sid, _ in socket_server.manager.get_participants("/", room):
+                if await _is_active_account_connection(sid, account_id):
+                    await socket_server.emit(BOARD_CREATED, {"projectId": project_id, "boardId": board_id}, to=sid)
+    except Exception:
+        # The board is already committed. Reconnecting clients fetch the board list.
+        logger.exception("Unable to publish a board creation update")
