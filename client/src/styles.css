@@ -463,3 +463,76 @@ button:disabled { cursor: default; opacity: .55; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.timeline-scroll {
+  --label-width: clamp(9rem, 24vw, 16rem);
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: .8rem;
+  background: var(--surface);
+}
+.timeline-chart {
+  position: relative;
+  min-width: calc(var(--label-width) + var(--track-width));
+}
+.timeline-row {
+  display: grid;
+  grid-template-columns: var(--label-width) 1fr;
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+}
+.timeline-row + .timeline-row { border-top: 1px solid var(--border); }
+button.timeline-row:hover { background: var(--control); }
+.timeline-row:focus-visible { outline-offset: -3px; }
+.timeline-label {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: grid;
+  align-content: center;
+  padding: .7rem .9rem;
+  overflow-wrap: anywhere;
+  border-right: 1px solid var(--border);
+  background: inherit;
+}
+.timeline-label small, .timeline-axis { color: var(--muted); font-size: .8rem; }
+.timeline-axis { min-height: 3.6rem; background: var(--canvas); }
+.timeline-track {
+  position: relative;
+  background: linear-gradient(to right, var(--border) 1px, transparent 1px) 0 0 / var(--tick) 100%;
+}
+.timeline-axis .timeline-track span { position: absolute; padding: .35rem; white-space: nowrap; }
+.timeline-bar {
+  position: absolute;
+  top: calc(50% - .65rem);
+  height: 1.3rem;
+  min-width: 3px;
+  border-radius: .4rem;
+  background: var(--accent);
+  border-inline: 1px solid var(--surface);
+}
+.timeline-row[data-state="overdue"] .timeline-bar { background: var(--danger); }
+.timeline-row[data-state="overdue"] small:last-child { color: var(--danger); }
+.timeline-row[data-state="done"] .timeline-bar { background: var(--muted); }
+.timeline-overlay {
+  position: absolute;
+  inset: 1.8rem 0 0 var(--label-width);
+  pointer-events: none;
+}
+.timeline-marker {
+  position: absolute;
+  height: 100%;
+  width: 1px;
+  background: var(--accent);
+}
+.timeline-overlay span {
+  position: absolute;
+  transform: translateX(-50%);
+  padding-inline: .35rem;
+  border-radius: .3rem;
+  font-size: .75rem;
+  font-weight: 650;
+  background: var(--accent);
+  color: var(--accent-ink);
+}

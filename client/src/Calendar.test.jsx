@@ -174,3 +174,14 @@ test("fills partial weeks with adjacent dates and allows dragging across the mon
   await within(last).findByRole("button", { name: /Draft/ });
   expect(screen.getByText("February 2028")).toBeTruthy();
 });
+
+test("opens the same card from Timeline and reflects its changed dates in Calendar", async () => {
+  await mount([card]);
+  fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Draft/ }));
+  fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "2028-02-18" } });
+  fireEvent.click(screen.getByText("Save card"));
+  await screen.findByText("Due Feb 18, 2028");
+  fireEvent.click(screen.getByText("Calendar"));
+  expect(within(screen.getByRole("group", { name: "February 18, 2028" })).getByText(/Draft/)).toBeTruthy();
+});

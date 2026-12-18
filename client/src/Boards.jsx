@@ -133,6 +133,8 @@ export default function Boards({ projectName, workspace }) {
               onClick={() => setPanel(null)}>Kanban</button>
             <button aria-current={panel === "calendar" ? "page" : undefined} disabled={saving}
               onClick={() => setPanel("calendar")}>Calendar</button>
+            <button aria-current={panel === "timeline" ? "page" : undefined} disabled={saving}
+              onClick={() => setPanel("timeline")}>Timeline</button>
             <button aria-current={panel === "activity" ? "page" : undefined}
               onClick={() => setPanel("activity")}>Project activity</button>
             <button aria-current={panel === "settings" ? "page" : undefined} disabled={saving}

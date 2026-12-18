@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Blockers, CardSummary, Collaboration, Discussion, collaborationData } from "./Collaboration.jsx";
 import { cardState, useToday } from "./cardDates.js";
 import Calendar from "./Calendar.jsx";
+import Timeline from "./Timeline.jsx";
 import Description from "./Description.jsx";
 import { api } from "./api.js";
 
@@ -258,7 +259,9 @@ export default function Cards({ board, view }) {
     <>
       {warning}
       {!editor && error && <p role="alert">{error}</p>}
-      {view === "calendar" ? (
+      {view === "timeline" ? (
+        <Timeline cards={cards} board={board} today={today} open={open} saving={saving} />
+      ) : view === "calendar" ? (
         <Calendar cards={cards} board={board} open={open} saving={saving} save={save} />
       ) : (
         <ol aria-label="Board columns" className="kanban" ref={kanban}>
