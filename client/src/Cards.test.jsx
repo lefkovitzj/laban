@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import Cards from "./Cards.jsx";
 
@@ -15,10 +15,23 @@ afterEach(() => {
   delete HTMLDialogElement.prototype.close;
 });
 
-function mount(items) {
+beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
+
+function mount(items, tags = []) {
+  const tagPath = "/api/projects/23/boards/31/tags";
   const fetchApi = vi.fn(async (url, { method, body }) => {
+    if (url === tagPath && method === "GET") return Response.json(tags);
+    if (url.startsWith(tagPath)) {
+      const data = JSON.parse(body);
+      const id = method === "POST" ? tags.length + 1 : Number(url.split("/").pop());
+      const tag = { ...data, id, version: (data.version ?? 0) + 1 };
+      tags = [...tags.filter((item) => item.id !== id), tag];
+      return Response.json(tag);
+    }
+    if (url.endsWith("/assignees")) return Response.json([{ id: 7, display_name: "Alex" }]);
     if (url.includes("/activity")) return Response.json([{
       id: 1, actor: "Jo", occurred_at: "2026-12-17T10:30:00Z", action: "created",
       after: { ...card, board: "Weekly", status: "Doing" },
@@ -38,18 +51,28 @@ test("creates a dated card in the selected column", async () => {
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Review" } });
   fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "2027-01-01" } });
   fireEvent.click(screen.getByText("Create card"));
-  await screen.findByText("Due 2027-01-01");
+  await screen.findByText("Review");
   expect(fetchApi).toHaveBeenCalledWith(path, expect.objectContaining({ method: "POST" }));
   expect(JSON.parse(fetchApi.mock.calls.find(([, options]) => options.method === "POST")[1].body))
     .toMatchObject({ column_id: 42, due_date: "2027-01-01", start_date: null });
 });
 
-test("reviews history, moves with the editor, and confirms deletion", async () => {
+test("reviews history, moves on the board, and confirms deletion", async () => {
   const fetchApi = mount([card]);
   fireEvent.click(await screen.findByText("Review"));
+  expect(screen.getByText("History").parentElement.open).toBe(false);
+  expect(screen.queryByText("Jo")).toBeNull();
+  fireEvent.click(screen.getByText("History"));
   await screen.findByText("Jo");
-  fireEvent.change(screen.getByLabelText("Column"), { target: { value: "42" } });
-  fireEvent.click(screen.getByText("Save card"));
+  expect(screen.getByLabelText("Status").value).toBe("41");
+  const fields = ["Status", "Blocked by", "Assignees", "Tags", "Description"].map((label) => screen.getByLabelText(label));
+  fields.slice(1).forEach((field, index) => {
+    expect(fields[index].compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  fireEvent.click(screen.getByText("Cancel"));
+  fireEvent.click(screen.getByLabelText("Move Review"));
+  fireEvent.change(screen.getByLabelText("Move to"), { target: { value: "42" } });
+  expect(screen.queryByRole("dialog")).toBeNull();
   await waitFor(() => expect(screen.getByText("Review").closest("li").dataset.column).toBe("42"));
   fireEvent.click(screen.getByText("Review"));
   fireEvent.click(screen.getByText("Delete card"));
@@ -71,9 +94,266 @@ test("dragging to an empty column sends the new position and current version", a
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 200, clientY: 20 });
     fireEvent.pointerUp(handle, { pointerId: 1, clientX: 200, clientY: 20 });
     await waitFor(() => expect(screen.getByText("Review").closest("li")).toBe(destination));
-    const update = fetchApi.mock.calls.find(([, options]) => options.method === "PUT");
+    const update = fetchApi.mock.calls.find(([url, options]) => url === `${path}/1` && options.method === "PUT");
     expect(JSON.parse(update[1].body)).toMatchObject({ column_id: 42, position: 0, version: 1 });
   } finally {
     delete document.elementFromPoint;
   }
+});
+
+test("saves member, tag, link, blocker and comment inputs without resending the thread", async () => {
+  const fetchApi = mount([{ ...card, comments: [{
+    id: 2, actor: "Kim", body: "Please review", created_at: "2026-12-17T10:30:00Z",
+  }] }, { ...card, id: 2, title: "Draft" }]);
+  fireEvent.click(await screen.findByText("Review"));
+  await screen.findByText("Please review");
+  fireEvent.click(screen.getByLabelText("Add assignees"));
+  const member = screen.getByRole("button", { name: "Alex" });
+  fireEvent.click(member);
+  expect(member.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByText("Done", { selector: "button" }));
+  expect(screen.queryByText("#2 Draft")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Blocked by"), { target: { value: "dra" } });
+  fireEvent.click(screen.getByText("#2 Draft"));
+  fireEvent.click(screen.getByRole("button", { name: "Add tags" }));
+  fireEvent.click(screen.getByText("+ New tag"));
+  fireEvent.change(screen.getByLabelText("Tag title"), { target: { value: "Home" } });
+  fireEvent.click(screen.getByText("Create tag"));
+  fireEvent.click(await screen.findByLabelText("Edit tag Home"));
+  fireEvent.change(screen.getByLabelText("Tag title"), { target: { value: "Urgent" } });
+  fireEvent.change(screen.getByLabelText("Tag color"), { target: { value: "#ffaabb" } });
+  fireEvent.click(screen.getByText("Update tag"));
+  await screen.findByLabelText("Edit tag Urgent");
+  fireEvent.click(screen.getByText("Done", { selector: "button" }));
+  expect(fetchApi).toHaveBeenCalledWith("/api/projects/23/boards/31/tags/1", expect.objectContaining({
+    method: "PUT", body: JSON.stringify({ title: "Urgent", color: "#ffaabb", version: 1 }),
+  }));
+  fireEvent.change(screen.getByLabelText("Add comment"), { target: { value: "Looks good" } });
+  fireEvent.change(screen.getByLabelText("Description"), { target: { value: "https://example.org/file" } });
+  fireEvent.click(screen.getByText("Save card"));
+  await waitFor(() => expect(screen.queryByText("Save card")).toBeNull());
+  const update = fetchApi.mock.calls.find(([url, options]) => url === `${path}/1` && options.method === "PUT");
+  const data = JSON.parse(update[1].body);
+  expect(data).toMatchObject({
+    assignee_ids: [7], blocker_ids: [2], tag_ids: [1],
+    comment: "Looks good", description: "https://example.org/file",
+  });
+  expect(data).not.toHaveProperty("comments");
+  expect(data).not.toHaveProperty("related_ids");
+});
+
+test("shows blocker completion in the editor and opens a linked card", async () => {
+  const workflow = { ...board, columns: [board.columns[0], { ...board.columns[1], is_completion: true }] };
+  const items = [
+    { ...card, blocker_ids: [2, 3] },
+    { ...card, id: 2, title: "Draft" },
+    { ...card, id: 3, title: "Plan", column_id: 42 },
+  ];
+  vi.stubGlobal("fetch", async (url) => Response.json(url === path ? items : []));
+  render(<Cards board={workflow} />);
+  fireEvent.click(await screen.findByText("Review"));
+  expect(screen.getByText(/#3 Plan · Complete/)).toBeTruthy();
+  fireEvent.click(screen.getByText(/#2 Draft/));
+  expect(screen.getByLabelText("Title").value).toBe("Draft");
+  expect(screen.getByText(/Blocks: #1 Review/)).toBeTruthy();
+});
+
+test("dismisses the editor on backdrop click", async () => {
+  const fetchApi = mount([card]);
+  fireEvent.click(await screen.findByText("Review"));
+  const dialog = screen.getByRole("dialog");
+  expect(screen.queryByText("Edit card")).toBeNull();
+  expect(screen.queryByLabelText("Position")).toBeNull();
+  dialog.getBoundingClientRect = () => ({ left: 10, right: 400, top: 10, bottom: 400 });
+  fireEvent.click(dialog, { clientX: 50, clientY: 50 });
+  expect(screen.getByRole("dialog")).toBe(dialog);
+  fireEvent.click(dialog, { clientX: 5, clientY: 5 });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(fetchApi.mock.calls.every(([, options]) => options.method === "GET")).toBe(true);
+});
+
+test("selects existing board tags and unassigns a tag without editing its definition", async () => {
+  const home = { id: 4, title: "Home", color: "#abcdef", version: 1 };
+  const work = { id: 6, title: "Work", color: "#123456", version: 1 };
+  const fetchApi = mount([{ ...card, tags: [home] }], [home, work]);
+  fireEvent.click(await screen.findByText("Review"));
+  const add = screen.getByRole("button", { name: "Add tags" });
+  expect(add.textContent).toBe("Add +");
+  expect(add.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(screen.getByLabelText("Manage tags from Home"));
+  expect(add.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByLabelText("Edit tag Home")).toBeTruthy();
+  expect(screen.getByText("+ New tag")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Work" }));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  fireEvent.click(screen.getByLabelText("Manage tags from Work"));
+  fireEvent.click(screen.getByRole("button", { name: "Home" }));
+  expect(screen.getByRole("button", { name: "Home" }).getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  fireEvent.click(screen.getByText("Save card"));
+  await waitFor(() => expect(screen.queryByText("Save card")).toBeNull());
+  const writes = fetchApi.mock.calls.filter(([, options]) => options.method !== "GET");
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(writes[0][1].body).tag_ids).toEqual([6]);
+});
+
+test("description links update while typing without an edit or preview toggle", async () => {
+  const description = "See (https://example.org/doc) and http://localhost:3000/wiki/A_(B).\nIgnore javascript:alert(1)";
+  const fetchApi = mount([{ ...card, description }]);
+  fireEvent.click(await screen.findByText("Review"));
+  expect(screen.queryByLabelText("Attachment link")).toBeNull();
+  expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+    "https://example.org/doc", "http://localhost:3000/wiki/A_(B)",
+  ]);
+  expect(screen.queryByText("Edit description")).toBeNull();
+  expect(screen.getByLabelText("Description").value).toBe(description);
+  fireEvent.change(screen.getByLabelText("Description"), { target: { value: "New\nhttps://example.org/new" } });
+  expect(screen.queryByText("Preview")).toBeNull();
+  expect(screen.getByRole("link").textContent).toBe("https://example.org/new");
+  fireEvent.click(screen.getByText("Save card"));
+  const update = fetchApi.mock.calls.find(([, options]) => options.method === "PUT");
+  expect(JSON.parse(update[1].body).description).toBe("New\nhttps://example.org/new");
+  expect(JSON.parse(update[1].body)).not.toHaveProperty("attachment");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("shows stable IDs and opens same-board description references without linking fragments", async () => {
+  const description = "See #2. Ignore #1, #99, abc#2 and https://example.org/task#2";
+  mount([{ ...card, description }, { ...card, id: 2, title: "Draft", position: 1 }]);
+  fireEvent.click(await screen.findByText("#1"));
+  expect(screen.getAllByText("#1")).toHaveLength(2);
+  expect(screen.queryByLabelText("Related cards")).toBeNull();
+  expect(screen.getByRole("link").getAttribute("href")).toBe("https://example.org/task#2");
+  expect(screen.getAllByRole("button", { name: /^Open #/ })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Open #2 Draft" }));
+  expect(screen.getByLabelText("Title").value).toBe("Draft");
+  expect(screen.getAllByText("#2")).toHaveLength(2);
+});
+
+test("clicking outside the tag picker closes it without closing the card or losing selections", async () => {
+  mount([card], [{ id: 4, title: "Home", color: "#abcdef", version: 1 }]);
+  fireEvent.click(await screen.findByText("Review"));
+  const add = screen.getByRole("button", { name: "Add tags" });
+  fireEvent.click(add);
+  fireEvent.click(screen.getByRole("button", { name: "Home" }));
+  fireEvent.click(screen.getByLabelText("Edit tag Home"));
+  fireEvent.click(screen.getByLabelText("Tag title"));
+  expect(add.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(screen.getByRole("dialog", { name: "Tags" }), { clientX: 5, clientY: 5 });
+  expect(add.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.getByLabelText("Remove tag Home")).toBeTruthy();
+  fireEvent.click(add);
+  expect(screen.getByRole("button", { name: "Home" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("clicking outside saves edits and comments without confirming a pending deletion", async () => {
+  const fetchApi = mount([card]);
+  fireEvent.click(await screen.findByText("Review"));
+  fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Updated" } });
+  fireEvent.change(screen.getByLabelText("Add comment"), { target: { value: "Ready" } });
+  fireEvent.click(screen.getByText("Delete card"));
+  fireEvent.click(screen.getByRole("dialog"), { clientX: 5, clientY: 5 });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const writes = fetchApi.mock.calls.filter(([, options]) => options.method !== "GET");
+  expect(writes).toHaveLength(1);
+  expect(writes[0][1].method).toBe("PUT");
+  expect(JSON.parse(writes[0][1].body)).toMatchObject({ description: "Updated", comment: "Ready", version: 1 });
+});
+
+test("outside click validates new cards and keeps the draft open when autosave fails", async () => {
+  const fetchApi = mount([]);
+  fireEvent.click(screen.getAllByText("+ Add card")[0]);
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Draft" } });
+  fireEvent.click(dialog, { clientX: 5, clientY: 5 });
+  expect(fetchApi.mock.calls.every(([, options]) => options.method === "GET")).toBe(true);
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "New task" } });
+  fetchApi.mockRejectedValueOnce(new Error("Offline"));
+  fireEvent.click(dialog, { clientX: 5, clientY: 5 });
+  await screen.findByText("Offline");
+  expect(screen.getByLabelText("Description").value).toBe("Draft");
+  fireEvent.click(dialog, { clientX: 5, clientY: 5 });
+  await screen.findByText("New task");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("changing only the editor status autosaves to the end of the destination", async () => {
+  const fetchApi = mount([card]);
+  fireEvent.click(await screen.findByText("Review"));
+  fireEvent.change(screen.getByLabelText("Status"), { target: { value: "42" } });
+  fireEvent.click(screen.getByRole("dialog"), { clientX: 5, clientY: 5 });
+  await waitFor(() => expect(screen.getByText("Review").closest("li").dataset.column).toBe("42"));
+  const update = fetchApi.mock.calls.find(([, options]) => options.method === "PUT");
+  expect(JSON.parse(update[1].body)).toMatchObject({ column_id: 42, position: null });
+});
+
+test("assignee chips hide unselected members and support reopening and quick removal", async () => {
+  mount([card]);
+  fireEvent.click(await screen.findByText("Review"));
+  expect(screen.getByRole("heading", { name: "Tags" })).toBeTruthy();
+  expect(screen.queryByText("Alex")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Add assignees"));
+  fireEvent.click(screen.getByRole("button", { name: "Alex" }));
+  fireEvent(screen.getByRole("dialog", { name: "Assignees" }), new Event("cancel", { cancelable: true }));
+  expect(screen.getByLabelText("Add assignees").getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(screen.getByLabelText("Manage assignees from Alex"));
+  expect(screen.getByRole("button", { name: "Alex" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  fireEvent.click(screen.getByLabelText("Unassign Alex"));
+  fireEvent.click(screen.getByLabelText("Add tags"));
+  expect(screen.queryByText("Alex")).toBeNull();
+});
+
+test("Kanban card content is limited to ID, title, tags and assignees", async () => {
+  mount([{ ...card, tags: [{ id: 4, title: "Home", color: "#abcdef" }], assignee_ids: [7],
+    start_date: "2027-01-01", due_date: "2027-01-02", comments: [{ id: 1 }], blocker_ids: [2] },
+    { ...card, id: 2, title: "Draft" }]);
+  const button = (await screen.findByText("Alex")).closest("button");
+  expect(button.textContent).toBe("#1ReviewHomeAlex");
+});
+
+test("shows titles for card references and explicitly labeled web links", async () => {
+  mount([{ ...card, description: "See #2 and [Project notes](https://example.org/notes)" },
+    { ...card, id: 2, title: "Draft" }]);
+  fireEvent.click(await screen.findByText("Review"));
+  expect(screen.getByRole("button", { name: "Open #2 Draft" }).textContent).toBe("#2 Draft");
+  expect(screen.getByRole("link", { name: "Project notes" }).href).toBe("https://example.org/notes");
+});
+
+test("switching cards saves changes on the server before opening the linked card", async () => {
+  const fetchApi = mount([{ ...card, description: "See #2" }, { ...card, id: 2, title: "Draft" }]);
+  fireEvent.click(await screen.findByText("Review"));
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Revised" } });
+  fireEvent.click(screen.getByRole("button", { name: "Open #2 Draft" }));
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
+  await waitFor(() => expect(screen.getByLabelText("Title").value).toBe("Draft"));
+  const writes = fetchApi.mock.calls.filter(([, options]) => options.method === "PUT");
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(writes[0][1].body).title).toBe("Revised");
+});
+
+test("failed autosave prevents switching to a blocker and preserves the draft", async () => {
+  const fetchApi = mount([{ ...card, blocker_ids: [2] }, { ...card, id: 2, title: "Draft" }]);
+  fireEvent.click(await screen.findByText("Review"));
+  fireEvent.change(screen.getByLabelText("Add comment"), { target: { value: "New comment" } });
+  fetchApi.mockRejectedValueOnce(new Error("Offline"));
+  fireEvent.click(screen.getByText("#2 Draft"));
+  await screen.findByText("Offline");
+  expect(screen.getByLabelText("Title").value).toBe("Review");
+  expect(screen.getByLabelText("Add comment").value).toBe("New comment");
+});
+
+test("blocker suggestions support keyboard selection and Escape only dismisses search", async () => {
+  mount([card, { ...card, id: 2, title: "Draft" }, { ...card, id: 3, title: "Draw" }]);
+  fireEvent.click(await screen.findByText("Review"));
+  const search = screen.getByRole("combobox", { name: "Blocked by" });
+  fireEvent.change(search, { target: { value: "dr" } });
+  expect(screen.getAllByRole("option", { name: /^#/ })).toHaveLength(2);
+  fireEvent.keyDown(search, { key: "ArrowDown" });
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(screen.getByRole("button", { name: "#3 Draw" })).toBeTruthy();
+  fireEvent.change(search, { target: { value: "dr" } });
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(screen.getByLabelText("Title").value).toBe("Review");
 });
