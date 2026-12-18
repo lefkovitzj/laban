@@ -536,3 +536,19 @@ button.timeline-row:hover { background: var(--control); }
   background: var(--accent);
   color: var(--accent-ink);
 }
+
+.scrum { display: grid; gap: 1rem; }
+.scrum-group { padding: .9rem 1rem; }
+.scrum-group h3 { font-weight: 670; overflow-wrap: anywhere; }
+.scrum-group .kanban-column-header span { color: var(--muted); font-size: .8rem; }
+.scrum-group .task-card > button:first-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .6rem 1rem;
+}
+.scrum-group .chips { margin-top: 0; }
+.scrum-group .text-button { text-align: left; padding-block: .2rem; }
+@media (max-width: 600px) {
+  .scrum-group .task-card > button:first-child > span:first-child { flex-basis: 100%; }
+}

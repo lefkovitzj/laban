@@ -223,3 +223,40 @@ test("collapses project navigation without changing the board in the workspace",
   fireEvent.click(disclosure);
   expect(screen.getByRole("button", { name: "Archive" }).getAttribute("aria-current")).toBe("page");
 });
+
+test("Scrum groups sprint cards by board status, including empty statuses, and supports direct moves", async () => {
+  const weekly = board(31, "Weekly work", ["To Do", "Doing", "Done"]);
+  let cards = [
+    { id: 7, column_id: 2, position: 0, title: "Review", due_date: "2024-02-29", version: 1,
+      assignee_ids: [7], tags: [{ id: 8, title: "Home", color: "#abcdef" }] },
+    { id: 8, column_id: 1, position: 0, title: "Plan", version: 1 },
+  ];
+  vi.stubGlobal("fetch", async (path, options) => {
+    if (path === "/api/projects") return Response.json([project]);
+    if (path === boardsPath) return Response.json([weekly]);
+    if (path.endsWith("/assignees")) return Response.json([{ id: 7, display_name: "Alex" }]);
+    if (path.endsWith("/cards")) return Response.json(cards);
+    if (options.method === "PUT") {
+      cards[0] = { ...cards[0], ...JSON.parse(options.body), position: 0, version: 2 };
+      return Response.json(cards[0]);
+    }
+    return Response.json([]);
+  });
+
+  render(<Projects accountId={7} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Scrum" }));
+  const sprint = within(screen.getByRole("list", { name: "Sprint work" }));
+  await sprint.findByText("Review");
+  expect(sprint.getAllByRole("heading").map((item) => item.textContent)).toEqual(["To Do · 1", "Doing · 1", "Done · 0"]);
+  const row = sprint.getByText("Review").closest("button");
+  expect(row.textContent).toContain("Overdue 2024-02-29");
+  expect(within(row).getByText("Alex")).toBeTruthy();
+  expect(within(row).getByText("Home")).toBeTruthy();
+  fireEvent.click(sprint.getByLabelText("Move Review"));
+  fireEvent.change(sprint.getByLabelText("Move to"), { target: { value: "3" } });
+  const done = await sprint.findByText("Done · 1");
+  expect(within(done.closest("li")).getByText("Review")).toBeTruthy();
+  expect(sprint.getByText("Doing · 0")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Kanban" }));
+  expect(screen.getByText("Review").closest("li").dataset.column).toBe("3");
+});

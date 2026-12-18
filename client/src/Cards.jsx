@@ -191,7 +191,10 @@ export default function Cards({ board, view }) {
   const [saving, setSaving] = useState(false);
   const [moving, setMoving] = useState(null);
   const [drop, setDrop] = useState(null);
-  const kanban = useRef(null);
+  const list = useRef(null);
+  const scrum = view === "scrum";
+  const groups = new Map(board.columns.map((column) => [column.id, []]));
+  for (const card of cards) groups.get(card.column_id)?.push(card);
   const origin = useRef(null);
 
   function open(card) {
@@ -238,9 +241,12 @@ export default function Cards({ board, view }) {
     const { clientX: x, clientY: y } = event;
     if (origin.current && Math.hypot(x - origin.current.x, y - origin.current.y) < 5) return;
     origin.current = null;
-    const area = kanban.current.getBoundingClientRect();
-    if (x < area.left + 36 || x > area.right - 36) {
-      kanban.current.scrollLeft += x < area.left + 36 ? -24 : 24;
+    const area = list.current.getBoundingClientRect();
+    if (scrum) {
+      if (y < 36) window.scrollBy(0, -24);
+      else if (y > window.innerHeight - 36) window.scrollBy(0, 24);
+    } else if (x < area.left + 36 || x > area.right - 36) {
+      list.current.scrollLeft += x < area.left + 36 ? -24 : 24;
     }
     const column = document.elementFromPoint(x, y)?.closest("[data-column]");
     if (!column) return setDrop(null);
@@ -264,22 +270,29 @@ export default function Cards({ board, view }) {
       ) : view === "calendar" ? (
         <Calendar cards={cards} board={board} open={open} saving={saving} save={save} />
       ) : (
-        <ol aria-label="Board columns" className="kanban" ref={kanban}>
+        <ol aria-label={scrum ? "Sprint work" : "Board columns"} className={scrum ? "scrum" : "kanban"} ref={list}>
           {board.columns.map((column) => (
-            <li key={column.id} className="kanban-column" data-column={column.id}>
+            <li key={column.id} className={scrum ? "surface scrum-group" : "kanban-column"} data-column={column.id}>
               <div className="kanban-column-header">
-                <h3>{column.name}</h3>
+                <h3>{column.name}{scrum && ` · ${groups.get(column.id).length}`}</h3>
                 {column.is_workflow_start && <span>Workflow start</span>}
                 {column.is_completion && <span>Completion</span>}
               </div>
-              {cards.filter((card) => card.column_id === column.id).map((card) => (
+              {groups.get(column.id).map((card) => (
                 <div key={card.id} data-card={card.id} className="task-card"
                   data-state={cardState(card, completion, today)}
                   data-before={drop?.before === String(card.id)} data-moving={drop?.id === card.id}>
                   <button className="min-w-0 grow p-3 text-left" disabled={saving} onClick={() => open(card)}>
-                    <span className="card-id mr-2">#{card.id}</span>
-                    <strong>{card.title}</strong>
+                    <span className="min-w-0 grow">
+                      <span className="card-id mr-2">#{card.id}</span>
+                      <strong>{card.title}</strong>
+                    </span>
                     <CardSummary card={card} names={names} />
+                    {scrum && card.due_date && (
+                      <time dateTime={card.due_date} className="text-sm whitespace-nowrap">
+                        {cardState(card, completion, today) === "overdue" ? "Overdue" : "Due"} {card.due_date}
+                      </time>
+                    )}
                   </button>
                   <button className="drag-handle" aria-label={`Move ${card.title}`} disabled={saving}
                     title="Drag to reorder or click to change column"

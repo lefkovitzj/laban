@@ -131,6 +131,8 @@ export default function Boards({ projectName, workspace }) {
           <nav className="workspace-tabs" aria-label="Board views">
             <button aria-current={panel === null ? "page" : undefined} disabled={saving}
               onClick={() => setPanel(null)}>Kanban</button>
+            <button aria-current={panel === "scrum" ? "page" : undefined} disabled={saving}
+              onClick={() => setPanel("scrum")}>Scrum</button>
             <button aria-current={panel === "calendar" ? "page" : undefined} disabled={saving}
               onClick={() => setPanel("calendar")}>Calendar</button>
             <button aria-current={panel === "timeline" ? "page" : undefined} disabled={saving}
