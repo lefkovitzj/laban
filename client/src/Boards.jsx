@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import Cards, { Activity } from "./Cards.jsx";
 import BoardForm from "./BoardForm.jsx";
 import { api } from "./api.js";
 
@@ -128,8 +129,10 @@ export default function Boards({ projectName, workspace }) {
       ) : board && (
         <>
           <nav className="workspace-tabs" aria-label="Board views">
-            <button aria-current={panel !== "settings" ? "page" : undefined} disabled={saving}
+            <button aria-current={panel === null ? "page" : undefined} disabled={saving}
               onClick={() => setPanel(null)}>Kanban</button>
+            <button aria-current={panel === "activity" ? "page" : undefined}
+              onClick={() => setPanel("activity")}>Project activity</button>
             <button aria-current={panel === "settings" ? "page" : undefined} disabled={saving}
               onClick={() => setPanel("settings")}>Board settings</button>
           </nav>
@@ -138,18 +141,10 @@ export default function Boards({ projectName, workspace }) {
               <BoardForm key={board.id} board={board} saving={saving} onCancel={() => setPanel(null)}
                 onReload={reload} onSave={(data) => saveBoard(data, board.id)} />
             </div>
+          ) : panel === "activity" ? (
+            <Activity board={board} />
           ) : (
-            <ol aria-label="Board columns" className="kanban">
-              {board.columns.map((column) => (
-                <li key={column.id} className="kanban-column">
-                  <div className="kanban-column-header">
-                    <h3>{column.name}</h3>
-                    {column.is_workflow_start && <span>Workflow start</span>}
-                    {column.is_completion && <span>Completion</span>}
-                  </div>
-                </li>
-              ))}
-            </ol>
+            <Cards key={board.id} board={board} />
           )}
         </>
       )}

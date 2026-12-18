@@ -295,3 +295,23 @@ button:disabled { cursor: default; opacity: .55; }
   .auth-layout { grid-template-columns: 1fr; }
   .auth-hero { min-height: auto; }
 }
+
+.task-card {
+  display: flex;
+  margin-top: .65rem;
+  background: var(--control);
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  overflow-wrap: anywhere;
+}
+.task-card:hover { border-color: var(--accent); }
+.drag-handle { touch-action: none; cursor: grab; padding: .6rem; color: var(--muted); font-size: 1.35rem; }
+.drag-handle:active { cursor: grabbing; }
+[data-before="true"] { box-shadow: 0 -3px var(--accent); }
+[data-moving="true"] { opacity: .55; }
+.card-editor { margin: auto; color: var(--ink); width: min(34rem, 94vw); max-height: 92dvh; }
+.card-editor::backdrop { background: rgb(0 0 0 / 65%); }
+.card-editor label { display: grid; gap: .25rem; min-width: 0; }
+.card-editor .field { width: 100%; }
+.activity { margin-top: 1rem; overflow-wrap: anywhere; }
+.activity article { padding-block: .75rem; border-top: 1px solid var(--border); font-size: .9rem; }
