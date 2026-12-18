@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Blockers, CardSummary, Collaboration, Discussion, collaborationData } from "./Collaboration.jsx";
+import { cardState, useToday } from "./cardDates.js";
+import Calendar from "./Calendar.jsx";
 import Description from "./Description.jsx";
 import { api } from "./api.js";
 
@@ -172,7 +174,7 @@ function Editor({ board, card, cards, members, tagPicker, complete, open, save, 
   );
 }
 
-export default function Cards({ board }) {
+export default function Cards({ board, view }) {
   const path = `/projects/${board.project_id}/boards/${board.id}/cards`;
   const { items: cards, warning, reload } = useList(path, board);
   const tagPath = `/projects/${board.project_id}/boards/${board.id}/tags`;
@@ -180,6 +182,7 @@ export default function Cards({ board }) {
   const [tagBusy, setTagBusy] = useState(false);
   const members = useList(`/projects/${board.project_id}/assignees`, board);
   const names = new Map(members.items.map((member) => [member.id, member.display_name]));
+  const today = useToday();
   const completion = board.columns.find((column) => column.is_completion)?.id;
   const complete = (item) => item.column_id === completion;
   const [editor, setEditor] = useState(null);
@@ -255,65 +258,70 @@ export default function Cards({ board }) {
     <>
       {warning}
       {!editor && error && <p role="alert">{error}</p>}
-      <ol aria-label="Board columns" className="kanban" ref={kanban}>
-        {board.columns.map((column) => (
-          <li key={column.id} className="kanban-column" data-column={column.id}>
-            <div className="kanban-column-header">
-              <h3>{column.name}</h3>
-              {column.is_workflow_start && <span>Workflow start</span>}
-              {column.is_completion && <span>Completion</span>}
-            </div>
-            {cards.filter((card) => card.column_id === column.id).map((card) => (
-              <div key={card.id} data-card={card.id} className="task-card"
-                data-before={drop?.before === String(card.id)} data-moving={drop?.id === card.id}>
-                <button className="min-w-0 grow p-3 text-left" disabled={saving} onClick={() => open(card)}>
-                  <span className="card-id mr-2">#{card.id}</span>
-                  <strong>{card.title}</strong>
-                  <CardSummary card={card} names={names} />
-                </button>
-                <button className="drag-handle" aria-label={`Move ${card.title}`} disabled={saving}
-                  title="Drag to reorder or click to change column"
-                  aria-expanded={moving === card.id}
-                  onClick={(event) => { if (!event.detail) setMoving(card.id); }}
-                  onPointerDown={(event) => {
-                    if (event.button !== 0 || !event.isPrimary) return;
-                    origin.current = { x: event.clientX, y: event.clientY };
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                  }}
-                  onPointerMove={(event) => drag(event, card)}
-                  onLostPointerCapture={() => setDrop(null)}
-                  onPointerUp={(event) => {
-                    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                    if (origin.current) setMoving(card.id);
-                    else if (!drop) return;
-                    else if (drop.column_id !== card.column_id || drop.position !== card.position) {
-                      save({ ...card, column_id: drop.column_id, position: drop.position });
-                    }
-                    setDrop(null);
-                  }}>⠿</button>
-                {moving === card.id && (
-                  <label className="basis-full px-3 pb-3 text-sm">Move to
-                    <select autoFocus className="field mt-1 w-full" value={column.id}
-                      onBlur={() => setMoving(null)}
-                      onKeyDown={(event) => { if (event.key === "Escape") setMoving(null); }}
-                      onChange={(event) => {
-                        setMoving(null);
-                        save({ ...card, column_id: Number(event.target.value), position: null });
-                      }}>
-                      {board.columns.map((target) => (
-                        <option key={target.id} value={target.id}>{target.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                )}
+      {view === "calendar" ? (
+        <Calendar cards={cards} board={board} open={open} saving={saving} save={save} />
+      ) : (
+        <ol aria-label="Board columns" className="kanban" ref={kanban}>
+          {board.columns.map((column) => (
+            <li key={column.id} className="kanban-column" data-column={column.id}>
+              <div className="kanban-column-header">
+                <h3>{column.name}</h3>
+                {column.is_workflow_start && <span>Workflow start</span>}
+                {column.is_completion && <span>Completion</span>}
               </div>
-            ))}
-            <button className="text-button mt-3 w-full py-2" disabled={saving}
-              data-before={drop?.column_id === column.id && !drop.before}
-              onClick={() => open({ column_id: column.id })}>+ Add card</button>
-          </li>
-        ))}
-      </ol>
+              {cards.filter((card) => card.column_id === column.id).map((card) => (
+                <div key={card.id} data-card={card.id} className="task-card"
+                  data-state={cardState(card, completion, today)}
+                  data-before={drop?.before === String(card.id)} data-moving={drop?.id === card.id}>
+                  <button className="min-w-0 grow p-3 text-left" disabled={saving} onClick={() => open(card)}>
+                    <span className="card-id mr-2">#{card.id}</span>
+                    <strong>{card.title}</strong>
+                    <CardSummary card={card} names={names} />
+                  </button>
+                  <button className="drag-handle" aria-label={`Move ${card.title}`} disabled={saving}
+                    title="Drag to reorder or click to change column"
+                    aria-expanded={moving === card.id}
+                    onClick={(event) => { if (!event.detail) setMoving(card.id); }}
+                    onPointerDown={(event) => {
+                      if (event.button !== 0 || !event.isPrimary) return;
+                      origin.current = { x: event.clientX, y: event.clientY };
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                    }}
+                    onPointerMove={(event) => drag(event, card)}
+                    onLostPointerCapture={() => setDrop(null)}
+                    onPointerUp={(event) => {
+                      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                      if (origin.current) setMoving(card.id);
+                      else if (!drop) return;
+                      else if (drop.column_id !== card.column_id || drop.position !== card.position) {
+                        save({ ...card, column_id: drop.column_id, position: drop.position });
+                      }
+                      setDrop(null);
+                    }}>⠿</button>
+                  {moving === card.id && (
+                    <label className="basis-full px-3 pb-3 text-sm">Move to
+                      <select autoFocus className="field mt-1 w-full" value={column.id}
+                        onBlur={() => setMoving(null)}
+                        onKeyDown={(event) => { if (event.key === "Escape") setMoving(null); }}
+                        onChange={(event) => {
+                          setMoving(null);
+                          save({ ...card, column_id: Number(event.target.value), position: null });
+                        }}>
+                        {board.columns.map((target) => (
+                          <option key={target.id} value={target.id}>{target.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              ))}
+              <button className="text-button mt-3 w-full py-2" disabled={saving}
+                data-before={drop?.column_id === column.id && !drop.before}
+                onClick={() => open({ column_id: column.id })}>+ Add card</button>
+            </li>
+          ))}
+        </ol>
+      )}
       {editor && <Editor tagPicker={{ catalog, saveTag, busy: tagBusy }} key={editor.id ?? "new"} members={members} complete={complete} open={open} board={board} cards={cards} card={editor} save={save} saving={saving || tagBusy}
         close={() => open(null)} error={error} />}
     </>
