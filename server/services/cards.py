@@ -1,10 +1,17 @@
 from sqlalchemy import select
+from sqlalchemy.orm import lazyload
 
 from database import sessions
-from models import AccountRecord, ActivityRecord, BoardRecord, CardRecord
-from views.cards import Card, CardInput, CardUpdate
+from models import (
+    AccountRecord,
+    ActivityRecord,
+    CardRecord,
+)
+from models.cards import BoardTag, CardAssignment, CardComment, CardLink
+from views.cards import CardInput, CardUpdate, TagInput, TagUpdate
 
 from .boards import BoardColumnNotFoundError, BoardError, _find_board
+from .galeed import members, record, snapshot
 from .projects import lock_project_for_member, require_project_access
 
 
@@ -14,6 +21,142 @@ class CardNotFoundError(BoardError):
 
 class CardChangedError(BoardError):
     pass
+
+
+class InvalidCollaborationError(BoardError):
+    pass
+
+
+class TagConflictError(BoardError):
+    pass
+
+
+class InvalidTagError(BoardError):
+    pass
+
+
+def list_tags(project_id: int, board_id: int, account_id: int):
+    with sessions() as session:
+        require_project_access(session, project_id, account_id)
+        _find_board(session, project_id, board_id)
+        return list(
+            session.scalars(
+                select(BoardTag)
+                .where(BoardTag.board_id == board_id)
+                .order_by(BoardTag.id)
+            )
+        )
+
+
+def save_tag(
+    project_id: int,
+    board_id: int,
+    actor: AccountRecord,
+    data: TagInput | TagUpdate,
+    tag_id: int | None = None,
+):
+    with sessions.begin() as session:
+        lock_project_for_member(session, project_id, actor.id)
+        board = _find_board(session, project_id, board_id)
+        key = data.title.casefold()
+        tag = BoardTag(board_id=board_id)
+        if tag_id is not None:
+            tag = session.get(BoardTag, tag_id)
+            if tag is None or tag.board_id != board_id:
+                raise InvalidTagError
+            if tag.version != data.version:
+                raise TagConflictError
+            if (tag.title, tag.color) == (data.title, data.color):
+                return tag
+
+        duplicate = session.scalar(
+            select(BoardTag.id).where(
+                BoardTag.board_id == board_id, BoardTag.title_key == key
+            )
+        )
+        if duplicate is not None and duplicate != tag_id:
+            raise TagConflictError
+
+        affected = []
+        if tag_id is not None:
+            query = select(CardRecord).where(
+                CardRecord.column_id.in_([column.id for column in board.columns]),
+                CardRecord.tags.any(BoardTag.id == tag_id),
+            )
+            affected = [
+                (card, snapshot(board, card)) for card in session.scalars(query)
+            ]
+            tag.version += 1
+        tag.title, tag.title_key, tag.color = data.title, key, data.color
+        session.add(tag)
+        # Cards reference stable IDs. Editing the shared definition leaves open card drafts valid.
+        for card, before in affected:
+            record(
+                session,
+                project_id,
+                actor,
+                card,
+                "edited tags on",
+                before,
+                snapshot(board, card),
+            )
+    return tag
+
+
+def assignees(project_id: int, account_id: int):
+    with sessions() as session:
+        require_project_access(session, project_id, account_id)
+        return list(session.scalars(members(project_id)))
+
+
+def _collaboration(session, board, card, data):
+    fields = data.model_fields_set
+    if "tag_ids" in fields and set(data.tag_ids) != {tag.id for tag in card.tags}:
+        tags = (
+            list(
+                session.scalars(
+                    select(BoardTag)
+                    .where(BoardTag.board_id == board.id, BoardTag.id.in_(data.tag_ids))
+                    .order_by(BoardTag.id)
+                )
+            )
+            if data.tag_ids
+            else []
+        )
+        if len(tags) != len(set(data.tag_ids)):
+            raise InvalidTagError
+        card.tags = tags
+    if "assignee_ids" in fields and data.assignee_ids != card.assignee_ids:
+        if data.assignee_ids:
+            accounts = session.scalars(members(board.project_id))
+            if set(data.assignee_ids) - {member.id for member in accounts}:
+                raise InvalidCollaborationError
+        existing = {item.account_id: item for item in card.assignments}
+        card.assignments = [
+            existing.get(uid)
+            or CardAssignment(project_id=board.project_id, account_id=uid)
+            for uid in data.assignee_ids
+        ]
+
+    if "blocker_ids" not in fields or data.blocker_ids == card.blocker_ids:
+        return
+    targets = set(data.blocker_ids)
+    if card.id in targets:
+        raise InvalidCollaborationError
+    if targets:
+        ids = session.scalars(
+            select(CardRecord.id).where(
+                CardRecord.column_id.in_([column.id for column in board.columns]),
+                CardRecord.id.in_(targets),
+            )
+        )
+        if targets != set(ids):
+            raise InvalidCollaborationError
+    existing = {link.target_id: link for link in card.links}
+    card.links = [
+        existing.get(target) or CardLink(target_id=target, blocker=True)
+        for target in data.blocker_ids
+    ]
 
 
 def list_cards(project_id: int, board_id: int, account_id: int) -> list[CardRecord]:
@@ -40,18 +183,6 @@ def activity(
         if card_id is not None:
             query = query.where(ActivityRecord.card_id == card_id)
         return list(session.scalars(query.order_by(ActivityRecord.id.desc())))
-
-
-def _snapshot(board: BoardRecord, card: CardRecord) -> dict:
-    column = next(c for c in board.columns if c.id == card.column_id)
-    return {
-        **Card.model_validate(card).model_dump(mode="json"),
-        "board_id": board.id,
-        "board": board.name,
-        "status": column.name,
-        "is_workflow_start": column.is_workflow_start,
-        "is_completion": column.is_completion,
-    }
 
 
 def _reorder(
@@ -101,11 +232,32 @@ def save_card(
                 raise CardNotFoundError
             if card.version != version:
                 raise CardChangedError
-            before = _snapshot(board, card)
+            before = snapshot(board, card)
             affected.add(card.column_id)
 
-        rows = list(session.scalars(_ordered_cards(affected)))
+        rows = list(session.scalars(_ordered_cards(affected).options(lazyload("*"))))
         if data is None:
+            incoming = (
+                select(CardRecord)
+                .join(CardLink, CardLink.card_id == CardRecord.id)
+                .where(CardLink.target_id == card.id, CardRecord.column_id.in_(columns))
+                .distinct()
+            )
+            for source in list(session.scalars(incoming)):
+                previous = snapshot(board, source)
+                source.links = [
+                    link for link in source.links if link.target_id != card.id
+                ]
+                source.version += 1
+                record(
+                    session,
+                    project_id,
+                    actor,
+                    source,
+                    "unlinked",
+                    previous,
+                    snapshot(board, source),
+                )
             _reorder(rows, card, None, deleting=True)
             session.delete(card)
             action, after = "deleted", None
@@ -113,14 +265,20 @@ def save_card(
             position = data.position
             if before and position is None and card.column_id == data.column_id:
                 position = card.position
-            for field, value in data.model_dump(
-                exclude={"position", "version"}
-            ).items():
-                setattr(card, field, value)
+            with session.no_autoflush:
+                _collaboration(session, board, card, data)
+            for field in (
+                "title",
+                "description",
+                "column_id",
+                "start_date",
+                "due_date",
+            ):
+                setattr(card, field, getattr(data, field))
             _reorder(rows, card, position, deleting=False)
             action = "created"
             if before:
-                if before == _snapshot(board, card):
+                if not data.comment and before == snapshot(board, card):
                     return card
                 card.version += 1
                 action = "edited"
@@ -129,23 +287,23 @@ def save_card(
                     card.position,
                 ):
                     action = "moved"
+            if data.comment:
+                card.comments.append(
+                    CardComment(
+                        actor_id=actor.id, actor=actor.display_name, body=data.comment
+                    )
+                )
             session.add(card)
             session.flush()
-            after = _snapshot(board, card)
+            after = snapshot(board, card)
+            if data.comment:
+                after["comment"] = data.comment
+                if before and action == "edited":
+                    action = "commented on"
             if after["is_completion"] and not (before and before["is_completion"]):
                 action = "completed" if before else "created"
             elif before and before["is_completion"] and not after["is_completion"]:
                 action = "reopened"
 
-        session.add(
-            ActivityRecord(
-                project_id=project_id,
-                card_id=card.id,
-                actor_id=actor.id,
-                actor=actor.display_name,
-                action=action,
-                before=before,
-                after=after,
-            )
-        )
+        record(session, project_id, actor, card, action, before, after)
     return card

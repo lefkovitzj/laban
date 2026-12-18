@@ -3,8 +3,10 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
+from database import LegacyCardDetails, _migrate_card_details
 from main import app
 from models import AccountRecord, BoardColumnRecord, BoardRecord, CardRecord
+from models.cards import BoardTag
 from services import boards, cards, projects
 from views.cards import CardInput, CardUpdate
 
@@ -110,6 +112,7 @@ def test_reorder_edit_and_deletion_retain_snapshots(workspace):
     cards.save_card(23, 31, ACCOUNT, data, card_id=2, version=1)
     assert (first.position, second.position) == (1, 0)
     assert session.add.call_args.args[0].before["title"] == "Work"
+    session.scalars.side_effect = [[second, first], []]
     response = client.delete(f"{URL}/2?version=2", headers=HEADERS)
     assert response.status_code == 204
     session.delete.assert_called_once_with(second)
@@ -157,3 +160,252 @@ def test_invalid_dates_rejected_before_write(workspace):
     )
     assert response.status_code == 422
     lock.assert_not_called()
+
+
+def test_collaboration_updates_and_activity_include_only_the_new_comment(workspace):
+    from datetime import UTC, datetime
+
+    session, _, notify = workspace
+    item = card(1, 41, 0)
+    session.get.return_value = item
+    members = [ACCOUNT, AccountRecord(id=8, display_name="Alex")]
+    tags = [
+        BoardTag(id=4, title="Home", color="#daf38a", version=1),
+        BoardTag(id=5, title="Urgent", color="#ff1234", version=1),
+    ]
+    session.scalars.side_effect = [[item], tags, members, [2], members]
+
+    def assign_comment_id():
+        item.comments[-1].id = 12
+        item.comments[-1].created_at = datetime.now(UTC)
+
+    session.flush.side_effect = assign_comment_id
+    response = client.put(
+        f"{URL}/1",
+        headers=HEADERS,
+        json={
+            "title": "Work",
+            "column_id": 41,
+            "version": 1,
+            "assignee_ids": [8, 7, 8],
+            "tag_ids": [4, 4, 5],
+            "blocker_ids": [2],
+            "comment": " Ready ",
+            "description": "Draft https://example.org/draft",
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["assignee_ids"] == [7, 8]
+    assert data["tags"] == [
+        {"id": 4, "title": "Home", "color": "#daf38a", "version": 1},
+        {"id": 5, "title": "Urgent", "color": "#ff1234", "version": 1},
+    ]
+    assert data["blocker_ids"] == [2] and "related_ids" not in data
+    assert data["description"] == "Draft https://example.org/draft"
+    assert "attachment" not in data
+    assert data["comments"][0]["actor_id"] == 7
+    assert data["comments"][0]["body"] == "Ready"
+    event = session.add.call_args.args[0]
+    assert event.before["assignees"] == []
+    assert event.after["assignees"] == ["Member", "Alex"]
+    assert event.after["comment"] == "Ready"
+    assert "comments" not in event.after
+    notify.assert_awaited_once_with(23, 31)
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"related_ids": [1]},
+        {"blocker_ids": [99]},
+        {"assignee_ids": [99]},
+        {"attachment": "javascript:alert(1)"},
+        {"tag_ids": [99]},
+        {"tags": [{"title": "Work", "color": "red"}]},
+        {"comment": " "},
+    ],
+)
+def test_invalid_collaboration_is_rejected(workspace, invalid):
+    session, _, notify = workspace
+    session.get.return_value = card(1, 41, 0)
+    session.scalars.return_value = []
+    response = client.put(
+        f"{URL}/1",
+        headers=HEADERS,
+        json={
+            "title": "Work",
+            "column_id": 41,
+            "version": 1,
+            **invalid,
+        },
+    )
+    assert response.status_code == 422
+    session.add.assert_not_called()
+    notify.assert_not_awaited()
+
+
+def test_assignee_options_require_access_and_hide_member_emails():
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.cards.sessions") as sessions,
+        patch("services.cards.require_project_access") as access,
+    ):
+        session = sessions.return_value.__enter__.return_value
+        session.scalars.return_value = [ACCOUNT]
+        response = client.get("/api/projects/23/assignees")
+        access.assert_called_once_with(session, 23, 7)
+        assert response.json() == [{"id": 7, "display_name": "Member"}]
+        access.side_effect = projects.ProjectNotFoundError
+        assert client.get("/api/projects/23/assignees").status_code == 404
+
+
+def test_deleting_a_blocker_updates_dependent_history_and_rejects_stale_edits(
+    workspace,
+):
+    from models.cards import CardLink
+
+    session, _, _ = workspace
+    target, source = card(1, 41, 0), card(2, 42, 0)
+    source.links = [CardLink(target_id=1, blocker=True)]
+    session.get.return_value = target
+    session.scalars.side_effect = [[target], [source]]
+    cards.save_card(23, 31, ACCOUNT, None, card_id=1, version=1)
+    event = session.add.call_args_list[0].args[0]
+    assert event.card_id == source.id
+    assert event.before["blocker_ids"] == [1] and event.after["blocker_ids"] == []
+    session.get.return_value = source
+    with pytest.raises(cards.CardChangedError):
+        cards.save_card(23, 31, ACCOUNT, None, card_id=2, version=1)
+
+
+def test_removing_member_logs_assignment_change(workspace):
+    from models.cards import CardAssignment
+
+    session, _, _ = workspace
+    item = card(1, 41, 0)
+    item.assignments = [CardAssignment(project_id=23, account_id=8)]
+    session.execute.return_value = [(item, session.scalar.return_value)]
+    session.scalars.return_value = [AccountRecord(id=8, display_name="Alex")]
+    session.get.return_value = ACCOUNT
+    with patch("services.projects._member_for_change"):
+        projects.remove_member(23, 7, 8)
+    event = session.add.call_args.args[0]
+    assert item.version == 2 and item.assignee_ids == []
+    assert event.before["assignees"] == ["Alex"]
+    assert event.after["assignees"] == []
+
+
+def test_legacy_tags_are_shared_only_within_their_board(workspace):
+    session, _, _ = workspace
+    first, second, other = (card(i, 41, i) for i in range(3))
+    home = LegacyCardDetails(tags=[{"title": "Home", "color": "#ffee00"}])
+    duplicate = LegacyCardDetails(tags=["home"])
+    separate = LegacyCardDetails(tags=["Home"])
+    session.execute.return_value.all.return_value = [
+        (first, 31, home),
+        (second, 31, duplicate),
+        (other, 32, separate),
+    ]
+    _migrate_card_details(session)
+    assert first.tags[0] is second.tags[0]
+    assert second.tags[0].color == "#ffee00"
+    assert first.tags[0] is not other.tags[0]
+    assert other.tags[0].board_id == 32
+    assert home.tags == duplicate.tags == separate.tags == []
+
+
+TAG_URL = "/api/projects/23/boards/31/tags"
+
+
+def test_tag_update_changes_every_linked_card_and_records_history(workspace):
+    session, lock, notify = workspace
+    board = session.scalar.return_value
+    session.scalar.side_effect = [board, None]
+    tag = BoardTag(
+        id=4, board_id=31, title="Home", title_key="home", version=1, color="#daf38a"
+    )
+    session.get.return_value = tag
+    items = [card(1, 41, 0), card(2, 42, 0)]
+    for item in items:
+        item.tags = [tag]
+    session.scalars.return_value = items
+    response = client.put(
+        f"{TAG_URL}/4",
+        headers=HEADERS,
+        json={"title": " Kitchen ", "color": "#ffaabb", "version": 1},
+    )
+    assert response.json() == {
+        "id": 4,
+        "version": 2,
+        "title": "Kitchen",
+        "color": "#ffaabb",
+    }
+    lock.assert_called_once_with(session, 23, 7)
+    notify.assert_awaited_once_with(23, 31)
+    assert all(item.tags[0].title == "Kitchen" for item in items)
+    events = [call.args[0] for call in session.add.call_args_list[1:]]
+    assert [event.card_id for event in events] == [1, 2]
+    for event in events:
+        assert event.before["tags"][0]["title"] == "Home"
+        assert event.after["tags"][0]["color"] == "#ffaabb"
+
+
+def test_tag_writes_reject_other_boards_conflicts_and_invalid_colors(workspace):
+    session, _, notify = workspace
+    tag = BoardTag(id=9, board_id=32, version=2)
+    session.get.return_value = tag
+    data = {"title": "Work", "version": 1}
+    assert client.put(f"{TAG_URL}/9", headers=HEADERS, json=data).status_code == 422
+    tag.board_id = 31
+    assert client.put(f"{TAG_URL}/9", headers=HEADERS, json=data).status_code == 409
+    session.scalar.side_effect = [session.scalar.return_value, 9]
+    assert (
+        client.post(TAG_URL, headers=HEADERS, json={"title": "WORK"}).status_code == 409
+    )
+    assert (
+        client.post(
+            TAG_URL, headers=HEADERS, json={"title": "Work", "color": "red"}
+        ).status_code
+        == 422
+    )
+    notify.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "description, expected",
+    [
+        ("", "https://example.org/file"),
+        ("Draft", "Draft\n\nhttps://example.org/file"),
+        ("See https://example.org/file", "See https://example.org/file"),
+    ],
+)
+def test_legacy_attachment_moves_to_description_once(workspace, description, expected):
+    session, _, _ = workspace
+    item = card(1, 41, 0)
+    item.description = description
+    details = LegacyCardDetails(tags=[], attachment="https://example.org/file")
+    session.execute.return_value.all.return_value = [(item, 31, details)]
+    _migrate_card_details(session)
+    _migrate_card_details(session)
+    assert item.description == expected
+    assert details.attachment is None
+    assert item.version == (1 if description == expected else 2)
+
+
+def test_legacy_related_links_become_description_references_in_both_directions(
+    workspace,
+):
+    from database import _migrate_related_cards
+    from models.cards import CardLink
+
+    session, _, _ = workspace
+    first, second = card(1, 41, 0), card(2, 41, 1)
+    first.description = "See #2."
+    second.description = "Existing text"
+    link = CardLink(card_id=1, target_id=2, blocker=False)
+    session.scalars.side_effect = [[link], [first, second]]
+    _migrate_related_cards(session)
+    assert first.description == "See #2." and first.version == 1
+    assert second.description == "Existing text\n\n#1" and second.version == 2
+    session.delete.assert_called_once_with(link)

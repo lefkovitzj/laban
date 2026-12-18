@@ -3,7 +3,16 @@ from starlette.concurrency import run_in_threadpool
 
 from realtime import notify_board_updated
 from services import cards
-from views.cards import Activity, Card, CardInput, CardUpdate
+from views.cards import (
+    Activity,
+    Assignee,
+    Card,
+    CardInput,
+    CardUpdate,
+    Tag,
+    TagInput,
+    TagUpdate,
+)
 
 from .accounts import require_app_request
 from .authentication import CurrentAccount
@@ -91,3 +100,48 @@ async def delete(
         version=version,
     )
     await notify_board_updated(project_id, board_id)
+
+
+@router.get("/assignees")
+def assignees(project_id: ResourceId, account: CurrentAccount) -> list[Assignee]:
+    return [
+        Assignee.model_validate(member)
+        for member in cards.assignees(project_id, account.id)
+    ]
+
+
+@router.get("/boards/{board_id}/tags")
+def tags(
+    project_id: ResourceId, board_id: ResourceId, account: CurrentAccount
+) -> list[Tag]:
+    return [
+        Tag.model_validate(tag)
+        for tag in cards.list_tags(project_id, board_id, account.id)
+    ]
+
+
+@router.post("/boards/{board_id}/tags", status_code=201, dependencies=write)
+async def create_tag(
+    project_id: ResourceId,
+    board_id: ResourceId,
+    account: CurrentAccount,
+    data: TagInput,
+) -> Tag:
+    tag = await run_in_threadpool(cards.save_tag, project_id, board_id, account, data)
+    await notify_board_updated(project_id, board_id)
+    return Tag.model_validate(tag)
+
+
+@router.put("/boards/{board_id}/tags/{tag_id}", dependencies=write)
+async def update_tag(
+    project_id: ResourceId,
+    board_id: ResourceId,
+    tag_id: ResourceId,
+    account: CurrentAccount,
+    data: TagUpdate,
+) -> Tag:
+    tag = await run_in_threadpool(
+        cards.save_tag, project_id, board_id, account, data, tag_id
+    )
+    await notify_board_updated(project_id, board_id)
+    return Tag.model_validate(tag)

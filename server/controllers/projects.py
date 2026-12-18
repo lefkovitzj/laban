@@ -2,7 +2,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request, Response
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
+from realtime import notify_invitations
 from services import projects
 from views.projects import Project, ProjectInput, ProjectMember, ProjectRoleUpdate
 
@@ -73,5 +75,7 @@ def set_role(project_id: ResourceId, member_id: ResourceId, data: ProjectRoleUpd
 
 
 @router.delete("/{project_id}/members/{member_id}", status_code=204, dependencies=[Depends(require_app_request)])
-def remove_member(project_id: ResourceId, member_id: ResourceId, account: CurrentAccount) -> None:
-    projects.remove_member(project_id, account.id, member_id)
+async def remove_member(project_id: ResourceId, member_id: ResourceId, account: CurrentAccount) -> None:
+    await run_in_threadpool(projects.remove_member, project_id, account.id, member_id)
+    remaining = await run_in_threadpool(projects.project_member_ids, project_id)
+    await notify_invitations({member_id, *remaining}, membership_changed=True)

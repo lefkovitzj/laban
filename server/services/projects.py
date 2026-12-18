@@ -2,7 +2,18 @@ from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from database import sessions
-from models import AccountRecord, ProjectMembership, ProjectRecord, ProjectRole
+from models import (
+    AccountRecord,
+    BoardColumnRecord,
+    BoardRecord,
+    CardRecord,
+    ProjectMembership,
+    ProjectRecord,
+    ProjectRole,
+)
+from models.cards import CardAssignment
+
+from .galeed import record, snapshot
 
 
 class ProjectError(Exception):
@@ -148,4 +159,15 @@ def change_member_role(project_id: int, account_id: int, member_id: int, role: P
 def remove_member(project_id: int, account_id: int, member_id: int) -> None:
     with sessions.begin() as session:
         membership = _member_for_change(session, project_id, account_id, member_id, removing_owner=True)
+        assigned = select(CardRecord, BoardRecord).select_from(CardRecord).join(
+            CardAssignment, CardAssignment.card_id == CardRecord.id
+        ).join(BoardColumnRecord, BoardColumnRecord.id == CardRecord.column_id).join(
+            BoardRecord, BoardRecord.id == BoardColumnRecord.board_id
+        ).where(BoardRecord.project_id == project_id, CardAssignment.account_id == member_id)
+        actor = session.get(AccountRecord, account_id)
+        for card, board in session.execute(assigned):
+            before = snapshot(board, card)
+            card.assignments = [item for item in card.assignments if item.account_id != member_id]
+            card.version += 1
+            record(session, project_id, actor, card, "updated", before, snapshot(board, card))
         session.delete(membership)
