@@ -6,7 +6,7 @@ from starlette.concurrency import run_in_threadpool
 
 from models import BoardColumnRecord, BoardRecord
 from realtime import notify_board_created, notify_board_updated
-from services import boards
+from services import boards, cards
 from views.boards import Board, BoardColumnInput, BoardCreate, BoardUpdate
 
 from .accounts import require_app_request
@@ -19,6 +19,9 @@ router = APIRouter(
 
 
 BOARD_ERRORS = {
+    cards.CardNotFoundError: (404, "Card not found."),
+    cards.CardChangedError: (409, "Card changed. Close and reopen it to review the latest version."),
+    boards.ColumnOccupiedError: (409, "Move all cards out of a column before removing it."),
     boards.BoardNotFoundError: (404, "Board not found."),
     boards.BoardSettingsChangedError: (409, "Board settings changed while you were editing."),
     boards.BoardColumnNotFoundError: (422, "One or more columns do not belong to this board."),

@@ -11,6 +11,7 @@ from controllers.accounts import router as accounts_router
 from controllers.authentication import router as authentication_router
 from controllers.boards import board_error
 from controllers.boards import router as boards_router
+from controllers.cards import router as cards_router
 from controllers.invitations import invitation_error
 from controllers.invitations import router as invitations_router
 from controllers.projects import project_error
@@ -36,6 +37,7 @@ app.include_router(accounts_router)
 app.include_router(authentication_router)
 app.include_router(projects_router)
 app.include_router(boards_router)
+app.include_router(cards_router)
 app.include_router(invitations_router)
 app.include_router(system_router)
 app.mount("/api/socket.io", socket_app)

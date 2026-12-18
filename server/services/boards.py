@@ -2,12 +2,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from database import sessions
-from models import BoardColumnRecord, BoardRecord
+from models import BoardColumnRecord, BoardRecord, CardRecord
 
 from .projects import lock_project_for_member, require_project_access
 
 
 class BoardError(Exception):
+    pass
+
+
+class ColumnOccupiedError(BoardError):
     pass
 
 
@@ -60,6 +64,9 @@ def _update_columns(session: Session, board: BoardRecord, drafts: list[BoardColu
     retained = {draft.id: draft for draft in drafts if draft.id is not None}
     if retained.keys() - existing.keys():
         raise BoardColumnNotFoundError
+    removed = existing.keys() - retained.keys()
+    if removed and list(session.scalars(select(CardRecord.id).where(CardRecord.column_id.in_(removed)).limit(1))):
+        raise ColumnOccupiedError
 
     # Clear outgoing markers first so the partial unique indexes allow the new holders.
     release_markers = False
