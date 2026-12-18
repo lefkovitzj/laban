@@ -34,10 +34,10 @@ function localDay(timestamp) {
   return timestamp ? dateKey(new Date(timestamp)) : null;
 }
 
-function Flow({ cards, board, today, open, saving }) {
+function Flow({ cards, revision, board, today, open, saving }) {
   const [period, setPeriod] = useState(7);
   const path = `/projects/${board.project_id}/boards/${board.id}/timings`;
-  const { items, loaded, warning } = useList(path, cards);
+  const { items, loaded, warning } = useList(path, revision);
   if (warning) return warning;
   if (!loaded) return <p className="muted" role="status">Loading workflow history…</p>;
 
@@ -117,7 +117,7 @@ function Flow({ cards, board, today, open, saving }) {
   );
 }
 
-export default function Stats({ cards, board, today, open, saving }) {
+export default function Stats({ cards, revision = cards, board, today, open, saving }) {
   const counts = new Map(board.columns.map((column) => [column.id, 0]));
   const completion = board.columns.find((column) => column.is_completion)?.id;
   let overdue = 0;
@@ -146,7 +146,7 @@ export default function Stats({ cards, board, today, open, saving }) {
           </div>
         ))}
       </section>
-      <Flow board={board} cards={cards} today={today} open={open} saving={saving} />
+      <Flow revision={revision} board={board} cards={cards} today={today} open={open} saving={saving} />
     </section>
   );
 }

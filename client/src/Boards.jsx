@@ -98,7 +98,7 @@ export function BoardNavigation({ workspace, active, onOpen }) {
   );
 }
 
-export default function Boards({ projectName, workspace }) {
+export default function Boards({ projectName, workspace, accountId }) {
   const { boards, board, route, missingBoard, openBoard, loadError, panel, setPanel, saving, saveBoard, reload } = workspace;
   const creating = panel === "create";
   const title = creating ? "Create board" : board?.name ?? projectName;
@@ -155,7 +155,7 @@ export default function Boards({ projectName, workspace }) {
           ) : panel === "activity" ? (
             <Activity board={board} />
           ) : (
-            <Cards key={board.id} route={route} board={board} view={panel} />
+            <Cards accountId={accountId} key={board.id} route={route} board={board} view={panel} />
           )}
         </>
       )}

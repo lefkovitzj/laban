@@ -557,7 +557,7 @@ button.timeline-row:hover { background: var(--control); }
 .board-stats h3 { font-weight: 650; font-size: 1.1rem; }
 .stats-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .6rem; }
 @media (forced-colors: none) {
-  .stats-heading select {
+  .stats-heading select, .filter-panel select {
     appearance: none;
     padding-right: 2.3rem;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23f6f4e8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -589,3 +589,54 @@ button.timeline-row:hover { background: var(--control); }
   padding-top: .65rem;
 }
 .aging-row:hover { color: var(--accent); }
+
+.filter-tools {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .8rem;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: .9rem;
+}
+.filter-tools > .button { display: inline-flex; align-items: center; gap: .45rem; }
+.filter-tools > .button[aria-expanded=true] { color: var(--accent); background: var(--selected); }
+.filter-panel {
+  position: absolute;
+  z-index: 8;
+  inset: calc(100% + .45rem) 0 auto auto;
+  width: min(100%, 23rem);
+  max-height: min(68dvh, 44rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: .9rem;
+  background: var(--surface);
+  box-shadow: 0 .75rem 2rem #0006;
+}
+.filter-panel header, .filter-panel footer {
+  display: flex;
+  align-items: center;
+  padding: .7rem 1rem;
+}
+.filter-panel header { justify-content: center; position: relative; }
+.filter-panel header button { position: absolute; right: .5rem; font-size: 1.45rem; width: 2rem; }
+.filter-panel footer { justify-content: space-between; border-top: 1px solid var(--border); font-size: .9rem; }
+.filter-body { overflow-y: auto; overscroll-behavior: contain; padding: .5rem 1rem 1.2rem; }
+.filter-label, .filter-panel legend { font-size: .88rem; color: var(--muted); font-weight: 650; }
+.filter-label { display: grid; gap: .45rem; }
+.filter-label .field { font-size: 1rem; font-weight: 400; }
+.filter-panel fieldset { margin-top: 1.2rem; min-width: 0; }
+.filter-panel legend { margin-bottom: .35rem; }
+.filter-option, .filter-panel summary {
+  padding: .4rem;
+  cursor: pointer;
+  border-radius: .4rem;
+  overflow-wrap: anywhere;
+}
+.filter-option { display: flex; align-items: center; gap: .75rem; min-height: 2.5rem; }
+.filter-option:hover, .filter-panel summary:hover { background: var(--control); }
+.filter-option input { width: 1rem; height: 1rem; flex: none; accent-color: var(--accent); }
+.filter-panel summary { color: var(--muted); }
+.filter-tag { flex: 1; padding: .2rem .6rem; border-radius: .35rem; font-weight: 600; }

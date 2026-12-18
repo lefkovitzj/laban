@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 const palette = ["#daf38a", "#90d4ff", "#ffb5a5", "#ceb5ff", "#ffd282", "#7cdccc"];
 
-function tagStyle(color) {
+export function tagStyle(color) {
   const channels = color.slice(1).match(/../g).map((hex) => (parseInt(hex, 16) / 255) ** 2.2);
   const light = channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
   return { backgroundColor: color, color: light > .18 ? "#101410" : "#fff" };

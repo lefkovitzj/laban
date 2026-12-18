@@ -184,7 +184,7 @@ function ProjectWorkspace({
                 onAccessRemoved={onAccessRemoved} />
             </section>
           ) : (
-            <Boards projectName={selected.name} workspace={workspace} />
+            <Boards accountId={accountId} projectName={selected.name} workspace={workspace} />
           )
         ) : (
           <section className="workspace-hero" aria-labelledby="empty-workspace-title">

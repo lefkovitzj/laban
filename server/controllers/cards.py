@@ -6,6 +6,7 @@ from services import cards
 from views.cards import (
     Activity,
     Assignee,
+    BoardCard,
     Card,
     CardInput,
     CardTiming,
@@ -43,9 +44,9 @@ def activity(
 @router.get(path)
 def index(
     project_id: ResourceId, board_id: ResourceId, account: CurrentAccount
-) -> list[Card]:
+) -> list[BoardCard]:
     return [
-        Card.model_validate(card)
+        BoardCard.model_validate(card)
         for card in cards.list_cards(project_id, board_id, account.id)
     ]
 

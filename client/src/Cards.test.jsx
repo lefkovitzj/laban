@@ -357,3 +357,40 @@ test("blocker suggestions support keyboard selection and Escape only dismisses s
   expect(screen.queryByRole("listbox")).toBeNull();
   expect(screen.getByLabelText("Title").value).toBe("Review");
 });
+
+test("filtering does not prevent opening a hidden card from a description reference", async () => {
+  mount([{ ...card, description: "See #2" }, { ...card, id: 2, title: "Draft" }]);
+  await screen.findByText("Review");
+  fireEvent.click(screen.getByText("Filter"));
+  fireEvent.change(screen.getByLabelText("Keyword"), { target: { value: "Review" } });
+  fireEvent.click(screen.getByLabelText("Close filters"));
+  expect(screen.queryByText("Draft")).toBeNull();
+  fireEvent.click(screen.getByText("Review"));
+  fireEvent.click(screen.getByLabelText("Open #2 Draft"));
+  expect(screen.getByLabelText("Title").value).toBe("Draft");
+});
+
+test("a filtered drag uses the underlying column order and omits read-only activity data", async () => {
+  const fetchApi = mount([{ ...card, last_activity_at: "2026-04-03T12:00:00Z" },
+    { ...card, id: 2, column_id: 42, title: "Hidden" }]);
+  const handle = await screen.findByLabelText("Move Review");
+  fireEvent.click(screen.getByText("Filter"));
+  fireEvent.change(screen.getByLabelText("Keyword"), { target: { value: "Review" } });
+  fireEvent.click(screen.getByLabelText("Close filters"));
+  expect(screen.queryByText("Hidden")).toBeNull();
+  const destination = screen.getByText("Done").closest("li");
+  handle.setPointerCapture = vi.fn();
+  handle.hasPointerCapture = () => true;
+  document.elementFromPoint = () => destination;
+  try {
+    fireEvent.pointerDown(handle, { pointerId: 1, isPrimary: true, button: 0, clientX: 10, clientY: 20 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 200, clientY: 20 });
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 200, clientY: 20 });
+    await waitFor(() => expect(screen.getByText("Review").closest("li")).toBe(destination));
+    const update = fetchApi.mock.calls.find(([, options]) => options.method === "PUT");
+    expect(JSON.parse(update[1].body)).toMatchObject({ column_id: 42, position: 1 });
+    expect(JSON.parse(update[1].body)).not.toHaveProperty("last_activity_at");
+  } finally {
+    delete document.elementFromPoint;
+  }
+});

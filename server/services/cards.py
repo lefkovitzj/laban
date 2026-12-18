@@ -1,5 +1,5 @@
-from sqlalchemy import select
-from sqlalchemy.orm import lazyload
+from sqlalchemy import func, select
+from sqlalchemy.orm import lazyload, with_expression
 
 from database import sessions
 from models import (
@@ -163,7 +163,16 @@ def list_cards(project_id: int, board_id: int, account_id: int) -> list[CardReco
     with sessions() as session:
         require_project_access(session, project_id, account_id)
         board = _find_board(session, project_id, board_id)
-        return list(session.scalars(_ordered_cards([c.id for c in board.columns])))
+        latest = (
+            select(func.max(ActivityRecord.occurred_at))
+            .where(ActivityRecord.project_id == project_id, ActivityRecord.card_id == CardRecord.id)
+            .correlate(CardRecord)
+            .scalar_subquery()
+        )
+        query = _ordered_cards([c.id for c in board.columns]).options(
+            with_expression(CardRecord.last_activity_at, latest)
+        )
+        return list(session.scalars(query))
 
 
 def _ordered_cards(column_ids):

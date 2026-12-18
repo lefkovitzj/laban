@@ -14,7 +14,7 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from .base import Base
 
@@ -55,6 +55,7 @@ class CardRecord(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    last_activity_at: Mapped[datetime | None] = query_expression()
     column_id: Mapped[int] = mapped_column(
         ForeignKey("board_columns.id", ondelete="CASCADE")
     )

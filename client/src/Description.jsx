@@ -2,6 +2,21 @@ import { useState } from "react";
 
 const token = /\bhttps?:\/\/[^\s<>"']+|(?<![\w/#])#([1-9][0-9]*)\b/gi;
 
+function cleanUrl(raw) {
+  let url = raw.replace(/[.,;:!?]+$/, "");
+  // Keep balanced parentheses in URLs such as wiki article titles.
+  const extra = url.split(")").length - url.split("(").length;
+  if (extra > 0) url = url.slice(0, url.length - Math.min(extra, url.match(/\)*$/)[0].length));
+  return url;
+}
+
+export function hasWebLink(text = "") {
+  for (const match of (text ?? "").matchAll(token)) {
+    if (!match[1] && URL.canParse(cleanUrl(match[0]))) return true;
+  }
+  return false;
+}
+
 function descriptionLinks(text, cards, navigate) {
   const parts = [];
   const seen = new Set();
@@ -17,10 +32,7 @@ function descriptionLinks(text, cards, navigate) {
       );
       continue;
     }
-    let url = match[0].replace(/[.,;:!?]+$/, "");
-    // Keep balanced parentheses in URLs such as wiki article titles.
-    const extra = url.split(")").length - url.split("(").length;
-    if (extra > 0) url = url.slice(0, url.length - Math.min(extra, url.match(/\)*$/)[0].length));
+    const url = cleanUrl(match[0]);
     if (seen.has(url) || !URL.canParse(url)) continue;
     const label = text[match.index + url.length] === ")" && text[match.index - 1] === "("
       ? text.slice(Math.max(0, match.index - 204), match.index).match(/\[([^\[\]\n]{1,200})\]\($/)?.[1].trim()

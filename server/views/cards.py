@@ -85,6 +85,10 @@ class Card(CardFields):
     position: int
 
 
+class BoardCard(Card):
+    last_activity_at: datetime | None
+
+
 class Activity(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

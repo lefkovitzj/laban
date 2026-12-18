@@ -465,3 +465,24 @@ def test_board_timings_require_project_access_and_a_matching_board():
         session.scalar.return_value = None
         assert client.get("/api/projects/23/boards/31/timings").status_code == 404
         session.execute.assert_not_called()
+
+
+def test_board_card_list_exposes_last_activity_without_adding_it_to_writable_card_fields():
+    from datetime import UTC, datetime
+
+    item = card(1, 41, 0)
+    item.last_activity_at = datetime(2026, 4, 3, 12, tzinfo=UTC)
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.cards.sessions") as sessions,
+        patch("services.cards.require_project_access") as access,
+    ):
+        session = sessions.return_value.__enter__.return_value
+        session.scalar.return_value = BoardRecord(
+            id=31, columns=[BoardColumnRecord(id=41)]
+        )
+        session.scalars.return_value = [item]
+        response = client.get(URL)
+        access.assert_called_once_with(session, 23, 7)
+        assert response.json()[0]["last_activity_at"] == "2026-04-03T12:00:00Z"
+        assert "last_activity_at" not in CardUpdate.model_fields

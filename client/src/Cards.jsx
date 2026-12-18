@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Blockers, CardSummary, Collaboration, Discussion, collaborationData } from "./Collaboration.jsx";
 import { cardState, useToday } from "./cardDates.js";
+import CardFilters, { emptyFilters, filterCards } from "./CardFilters.jsx";
 import Calendar from "./Calendar.jsx";
 import Stats from "./Stats.jsx";
 import useList from "./useList.jsx";
@@ -164,7 +165,7 @@ function Editor({ beforeLeave, board, card, cards, members, tagPicker, complete,
   );
 }
 
-export default function Cards({ board, view, route }) {
+export default function Cards({ board, view, route, accountId }) {
   const path = `/projects/${board.project_id}/boards/${board.id}/cards`;
   const { items: cards, loaded, warning, reload } = useList(path, board);
   const tagPath = `/projects/${board.project_id}/boards/${board.id}/tags`;
@@ -182,8 +183,10 @@ export default function Cards({ board, view, route }) {
   const [drop, setDrop] = useState(null);
   const list = useRef(null);
   const scrum = view === "scrum";
+  const [filter, setFilter] = useState(emptyFilters);
+  const visible = filterCards(cards, filter, names, board, today);
   const groups = new Map(board.columns.map((column) => [column.id, []]));
-  for (const card of cards) groups.get(card.column_id)?.push(card);
+  for (const card of visible) groups.get(card.column_id)?.push(card);
   const origin = useRef(null);
 
   const linkedId = route?.cardId;
@@ -217,7 +220,7 @@ export default function Cards({ board, view, route }) {
     }
   }
 
-  async function save({ id, comments, tags, ...data }, deleting = false, destination = null, restoring = false) {
+  async function save({ id, comments, tags, last_activity_at, ...data }, deleting = false, destination = null, restoring = false) {
     setSaving(true);
     setError("");
     try {
@@ -255,8 +258,12 @@ export default function Cards({ board, view, route }) {
       const rect = el.getBoundingClientRect();
       return y < rect.top + rect.height / 2;
     });
+    // Translate the visible drop target into the full column order, including hidden cards.
+    const columnId = Number(column.dataset.column);
+    const siblings = cards.filter((item) => item.column_id === columnId && item.id !== card.id);
+    const position = before ? siblings.findIndex((item) => item.id === Number(before.dataset.card)) : siblings.length;
     setDrop({
-      column_id: Number(column.dataset.column), position: before ? targets.indexOf(before) : targets.length,
+      column_id: columnId, position,
       before: before?.dataset.card, id: card.id,
     });
   }
@@ -268,12 +275,14 @@ export default function Cards({ board, view, route }) {
         <p role="alert">Card unavailable on this board. <button className="text-button" onClick={() => open(null)}>Dismiss</button></p>
       )}
       {!editor && error && <p role="alert">{error}</p>}
+      <CardFilters filter={filter} setFilter={setFilter} count={visible.length} total={cards.length}
+        members={members.items} accountId={accountId} board={board} tags={catalog.items} today={today} />
       {view === "stats" ? (
-        loaded && !warning && <Stats board={board} cards={cards} today={today} open={open} saving={saving} />
+        loaded && !warning && <Stats board={board} cards={visible} revision={cards} today={today} open={open} saving={saving} />
       ) : view === "timeline" ? (
-        <Timeline cards={cards} board={board} today={today} open={open} saving={saving} />
+        <Timeline cards={visible} board={board} today={today} open={open} saving={saving} />
       ) : view === "calendar" ? (
-        <Calendar cards={cards} board={board} open={open} saving={saving} save={save} />
+        <Calendar cards={visible} board={board} open={open} saving={saving} save={save} />
       ) : (
         <ol aria-label={scrum ? "Sprint work" : "Board columns"} className={scrum ? "scrum" : "kanban"} ref={list}>
           {board.columns.map((column) => (
