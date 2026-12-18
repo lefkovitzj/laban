@@ -409,3 +409,59 @@ def test_legacy_related_links_become_description_references_in_both_directions(
     assert first.description == "See #2." and first.version == 1
     assert second.description == "Existing text\n\n#1" and second.version == 2
     session.delete.assert_called_once_with(link)
+
+
+def test_board_timings_keep_first_start_and_latest_completion_without_recounting_reopened_work():
+    from datetime import UTC, datetime
+
+    def at(day):
+        return datetime(2026, 3, day, tzinfo=UTC)
+
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.cards.sessions") as sessions,
+        patch("services.cards.require_project_access") as access,
+    ):
+        session = sessions.return_value.__enter__.return_value
+        session.scalar.return_value = BoardRecord(
+            id=31, columns=[BoardColumnRecord(id=42, is_completion=True)]
+        )
+        session.execute.return_value = [
+            (1, at(1), "created", False, False, "40"),
+            (1, at(2), "moved", True, False, "41"),
+            (1, at(3), "completed", False, True, "42"),
+            (1, at(4), "reopened", True, False, "41"),
+            (1, at(5), "completed", False, True, "42"),
+            (2, at(1), "created", False, True, "42"),
+            (2, at(6), "reopened", True, False, "41"),
+            (3, at(7), "completed", False, True, "99"),
+        ]
+        response = client.get("/api/projects/23/boards/31/timings")
+        access.assert_called_once_with(session, 23, 7)
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        first, reopened, previous_boundary = response.json()
+        assert first == {
+            "card_id": 1,
+            "created_at": "2026-03-01T00:00:00Z",
+            "started_at": "2026-03-02T00:00:00Z",
+            "completed_at": "2026-03-05T00:00:00Z",
+        }
+        assert reopened["completed_at"] is None
+        assert previous_boundary["completed_at"] is None
+        assert previous_boundary["created_at"] is None
+
+
+def test_board_timings_require_project_access_and_a_matching_board():
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.cards.sessions") as sessions,
+        patch("services.cards.require_project_access") as access,
+    ):
+        session = sessions.return_value.__enter__.return_value
+        access.side_effect = projects.ProjectNotFoundError
+        assert client.get("/api/projects/23/boards/31/timings").status_code == 404
+        access.side_effect = None
+        session.scalar.return_value = None
+        assert client.get("/api/projects/23/boards/31/timings").status_code == 404
+        session.execute.assert_not_called()

@@ -8,6 +8,7 @@ from views.cards import (
     Assignee,
     Card,
     CardInput,
+    CardTiming,
     CardUpdate,
     Tag,
     TagInput,
@@ -145,3 +146,10 @@ async def update_tag(
     )
     await notify_board_updated(project_id, board_id)
     return Tag.model_validate(tag)
+
+
+@router.get("/boards/{board_id}/timings")
+def timings(
+    project_id: ResourceId, board_id: ResourceId, account: CurrentAccount
+) -> list[CardTiming]:
+    return cards.workflow_timings(project_id, board_id, account.id)

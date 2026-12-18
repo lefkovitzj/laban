@@ -96,3 +96,10 @@ class Activity(BaseModel):
     action: str
     before: dict | None
     after: dict | None
+
+
+class CardTiming(BaseModel):
+    card_id: int
+    created_at: datetime | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None

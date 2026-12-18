@@ -140,6 +140,8 @@ export default function Boards({ projectName, workspace }) {
               onClick={() => openBoard(board.id, "calendar")}>Calendar</button>
             <button aria-current={panel === "timeline" ? "page" : undefined} disabled={saving}
               onClick={() => openBoard(board.id, "timeline")}>Timeline</button>
+            <button aria-current={panel === "stats" ? "page" : undefined} disabled={saving}
+              onClick={() => openBoard(board.id, "stats")}>Stats</button>
             <button aria-current={panel === "activity" ? "page" : undefined}
               onClick={() => setPanel("activity")}>Project activity</button>
             <button aria-current={panel === "settings" ? "page" : undefined} disabled={saving}

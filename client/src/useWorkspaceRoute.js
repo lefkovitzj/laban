@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const views = new Set(["scrum", "calendar", "timeline"]);
+const views = new Set(["scrum", "calendar", "timeline", "stats"]);
 
 function readRoute() {
   const match = location.pathname.match(/^\/projects\/(\d+)(?:\/boards\/(\d+)(?:\/cards\/(\d+))?)?\/?$/);

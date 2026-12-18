@@ -8,7 +8,7 @@ from models import (
     CardRecord,
 )
 from models.cards import BoardTag, CardAssignment, CardComment, CardLink
-from views.cards import CardInput, CardUpdate, TagInput, TagUpdate
+from views.cards import CardInput, CardTiming, CardUpdate, TagInput, TagUpdate
 
 from .boards import BoardColumnNotFoundError, BoardError, _find_board
 from .galeed import members, record, snapshot
@@ -307,3 +307,50 @@ def save_card(
 
         record(session, project_id, actor, card, action, before, after)
     return card
+
+
+def workflow_timings(
+    project_id: int, board_id: int, account_id: int
+) -> list[CardTiming]:
+    """Project Galeed transitions onto current cards without returning private event payloads."""
+    with sessions() as session:
+        require_project_access(session, project_id, account_id)
+        board = _find_board(session, project_id, board_id)
+        event = ActivityRecord
+        after = event.after
+        # Reordering and field edits in an active column do not start a new interval.
+        query = (
+            select(
+                event.card_id,
+                event.occurred_at,
+                event.action,
+                after["is_workflow_start"].as_boolean(),
+                after["is_completion"].as_boolean(),
+                after["column_id"].as_string(),
+            )
+            .join(CardRecord, CardRecord.id == event.card_id)
+            .where(
+                event.project_id == project_id,
+                CardRecord.column_id.in_([column.id for column in board.columns]),
+                after["board_id"].as_string() == str(board_id),
+                (event.action == "created")
+                | (
+                    event.before["column_id"].as_string()
+                    != after["column_id"].as_string()
+                ),
+            )
+            .order_by(event.id)
+        )
+        completion = next((str(c.id) for c in board.columns if c.is_completion), None)
+        timings = {}
+        for card_id, at, action, started, finished, column_id in session.execute(query):
+            if card_id not in timings:
+                timings[card_id] = CardTiming(card_id=card_id)
+            timing = timings[card_id]
+            if action == "created":
+                timing.created_at = at
+            if started and timing.started_at is None:
+                timing.started_at = at
+            # A reopened card retains its first start but loses the previous completion.
+            timing.completed_at = at if finished and column_id == completion else None
+        return list(timings.values())

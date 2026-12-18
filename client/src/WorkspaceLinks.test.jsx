@@ -62,7 +62,7 @@ test("project, board, view and card selections update the URL including linked c
 });
 
 test.each([["", "Kanban"], ["?view=invalid", "Kanban"], ["?view=calendar", "Calendar"],
-  ["?view=timeline", "Timeline"], ["?view=scrum", "Scrum"]])("direct card link %s restores the correct workspace", async (query, view) => {
+  ["?view=timeline", "Timeline"], ["?view=scrum", "Scrum"], ["?view=stats", "Stats"]])("direct card link %s restores the correct workspace", async (query, view) => {
   mount(cardPath + query);
   await screen.findByRole("dialog", { name: "Edit card" });
   expect(screen.getByLabelText("Title").value).toBe("Review");
