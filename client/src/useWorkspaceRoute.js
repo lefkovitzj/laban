@@ -1,0 +1,54 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+const views = new Set(["scrum", "calendar", "timeline"]);
+
+function readRoute() {
+  const match = location.pathname.match(/^\/projects\/(\d+)(?:\/boards\/(\d+)(?:\/cards\/(\d+))?)?\/?$/);
+  const view = new URLSearchParams(location.search).get("view");
+  return {
+    projectId: match ? Number(match[1]) : null,
+    boardId: match?.[2] ? Number(match[2]) : null,
+    cardId: match?.[3] ? Number(match[3]) : null,
+    view: views.has(view) ? view : null,
+    path: location.pathname + location.search,
+  };
+}
+
+export function workspacePath(projectId, boardId, cardId, view) {
+  let path = `/projects/${projectId}`;
+  if (boardId) path += `/boards/${boardId}`;
+  if (cardId) path += `/cards/${cardId}`;
+  if (views.has(view)) path += `?view=${view}`;
+  return path;
+}
+
+export default function useWorkspaceRoute(onShowWorkspace) {
+  const [route, setRoute] = useState(readRoute);
+  const beforeLeave = useRef(null);
+  const [revision, setRevision] = useState(0);
+  const navigate = useCallback((path, replace = false) => {
+    if (path === location.pathname + location.search) return;
+    if (replace) history.replaceState(null, "", path);
+    else history.pushState(null, "", path);
+    setRoute(readRoute());
+  }, []);
+
+  useEffect(() => {
+    async function restore() {
+      const next = readRoute();
+      const allowed = !beforeLeave.current || await beforeLeave.current();
+      if (next.path !== location.pathname + location.search) return;
+      if (!allowed) {
+        history.pushState(null, "", route.path);
+        return;
+      }
+      setRoute(next);
+      setRevision((value) => value + 1);
+      onShowWorkspace?.();
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [route.path, onShowWorkspace]);
+
+  return { ...route, navigate, revision, beforeLeave };
+}

@@ -5,10 +5,12 @@ import { cardState, useToday } from "./cardDates.js";
 import Calendar from "./Calendar.jsx";
 import Timeline from "./Timeline.jsx";
 import Description from "./Description.jsx";
+import { workspacePath } from "./useWorkspaceRoute.js";
 import { api } from "./api.js";
 
 function useList(path, board) {
   const [items, setItems] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -17,6 +19,7 @@ function useList(path, board) {
     api(path, { signal }).then((data) => {
       if (signal.aborted) return;
       setItems(data);
+      setLoaded(true);
       setError("");
     }).catch((err) => {
       if (signal.aborted) return;
@@ -26,7 +29,7 @@ function useList(path, board) {
     return () => controller.abort();
   }, [path, board, attempt]);
   const reload = () => setAttempt((value) => value + 1);
-  return { items, setItems, reload, warning: error && (
+  return { items, setItems, loaded, reload, warning: error && (
     <p role="alert">{error} <button type="button" className="text-button" onClick={reload}>Retry</button></p>
   ) };
 }
@@ -73,7 +76,7 @@ export function Activity({ board, cardId }) {
   );
 }
 
-function Editor({ board, card, cards, members, tagPicker, complete, open, save, close, saving, error }) {
+function Editor({ beforeLeave, board, card, cards, members, tagPicker, complete, open, save, close, saving, error }) {
   const dirty = useRef(false);
   const dialog = useRef(null);
   const cardForm = useRef(null);
@@ -91,15 +94,25 @@ function Editor({ board, card, cards, members, tagPicker, complete, open, save, 
     else if (cardForm.current.reportValidity()) saveDraft(item);
   }
 
-  function saveDraft(destination = null) {
+  useEffect(() => {
+    if (!beforeLeave) return;
+    beforeLeave.current = () => {
+      if (saving) return false;
+      if (!dirty.current) return true;
+      return cardForm.current.reportValidity() && saveDraft(null, true);
+    };
+    return () => { beforeLeave.current = null; };
+  });
+
+  function saveDraft(destination = null, restoring = false) {
     const form = new FormData(cardForm.current);
     const data = Object.fromEntries(form);
     const columnId = Number(data.column_id);
-    save({
+    return save({
       ...card, ...data, ...collaborationData(form),
       column_id: columnId, position: columnId === card.column_id ? card.position : null,
       start_date: data.start_date || null, due_date: data.due_date || null,
-    }, false, destination);
+    }, false, destination, restoring);
   }
 
   return (
@@ -175,9 +188,9 @@ function Editor({ board, card, cards, members, tagPicker, complete, open, save, 
   );
 }
 
-export default function Cards({ board, view }) {
+export default function Cards({ board, view, route }) {
   const path = `/projects/${board.project_id}/boards/${board.id}/cards`;
-  const { items: cards, warning, reload } = useList(path, board);
+  const { items: cards, loaded, warning, reload } = useList(path, board);
   const tagPath = `/projects/${board.project_id}/boards/${board.id}/tags`;
   const catalog = useList(tagPath, board);
   const [tagBusy, setTagBusy] = useState(false);
@@ -197,7 +210,16 @@ export default function Cards({ board, view }) {
   for (const card of cards) groups.get(card.column_id)?.push(card);
   const origin = useRef(null);
 
+  const linkedId = route?.cardId;
+  const linkedCard = linkedId != null && cards.find((item) => item.id === linkedId);
+  useEffect(() => {
+    if (linkedCard) setEditor((current) => current ?? linkedCard);
+  }, [linkedCard]);
+
   function open(card) {
+    if (route && (card?.id || linkedId != null)) {
+      route.navigate(workspacePath(board.project_id, board.id, card?.id, view), !card?.id);
+    }
     setError("");
     setEditor(card);
   }
@@ -219,18 +241,20 @@ export default function Cards({ board, view }) {
     }
   }
 
-  async function save({ id, comments, tags, ...data }, deleting = false, destination = null) {
+  async function save({ id, comments, tags, ...data }, deleting = false, destination = null, restoring = false) {
     setSaving(true);
     setError("");
     try {
       if (deleting) await api(`${path}/${id}?version=${data.version}`, { method: "DELETE" });
       else if (id) await api(`${path}/${id}`, { method: "PUT", data });
       else await api(path, { method: "POST", data });
-      setEditor(destination);
+      if (!restoring) open(destination);
       reload();
+      return true;
     } catch (err) {
       setError(err.message);
       if ([404, 409].includes(err.status)) reload();
+      return false;
     } finally {
       setSaving(false);
     }
@@ -264,6 +288,9 @@ export default function Cards({ board, view }) {
   return (
     <>
       {warning}
+      {loaded && !warning && !editor && linkedId != null && !linkedCard && (
+        <p role="alert">Card unavailable on this board. <button className="text-button" onClick={() => open(null)}>Dismiss</button></p>
+      )}
       {!editor && error && <p role="alert">{error}</p>}
       {view === "timeline" ? (
         <Timeline cards={cards} board={board} today={today} open={open} saving={saving} />
@@ -338,7 +365,7 @@ export default function Cards({ board, view }) {
           ))}
         </ol>
       )}
-      {editor && <Editor tagPicker={{ catalog, saveTag, busy: tagBusy }} key={editor.id ?? "new"} members={members} complete={complete} open={open} board={board} cards={cards} card={editor} save={save} saving={saving || tagBusy}
+      {editor && <Editor beforeLeave={route?.beforeLeave} tagPicker={{ catalog, saveTag, busy: tagBusy }} key={editor.id ?? "new"} members={members} complete={complete} open={open} board={board} cards={cards} card={editor} save={save} saving={saving || tagBusy}
         close={() => open(null)} error={error} />}
     </>
   );

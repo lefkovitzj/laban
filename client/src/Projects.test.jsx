@@ -8,6 +8,7 @@ const member = { id: 8, display_name: "Bob", email: "bob@example.com", role: "me
 const ownedProject = { id: 23, name: "Shared work", role: "owner" };
 
 afterEach(() => {
+  window.history.replaceState(null, "", "/");
   cleanup();
   vi.unstubAllGlobals();
 });

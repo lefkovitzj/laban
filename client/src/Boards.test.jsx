@@ -26,6 +26,7 @@ function board(id, name, names = []) {
 }
 
 afterEach(() => {
+  window.history.replaceState(null, "", "/");
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -47,6 +48,7 @@ test("a project member can create a board with the default columns", async () =>
   fireEvent.click(create.getByRole("button", { name: "Create board" }));
 
   const opened = await screen.findByRole("region", { name: "Weekly work" });
+  expect(location.pathname).toBe("/projects/23/boards/31");
   const columns = within(within(opened).getByRole("list", { name: "Board columns" })).getAllByRole("heading");
   expect(columns.map((column) => column.textContent)).toEqual(["To Do", "Doing", "Done"]);
   expect(fetchApi).toHaveBeenCalledWith(boardsPath, expect.objectContaining({

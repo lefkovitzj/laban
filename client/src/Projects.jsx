@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import Boards, { BoardNavigation, useBoards } from "./Boards.jsx";
 import ProjectSettings from "./ProjectSettings.jsx";
+import useWorkspaceRoute, { workspacePath } from "./useWorkspaceRoute.js";
 import { api } from "./api.js";
 
 function sortProjects(projects) {
@@ -13,12 +14,14 @@ export default function Projects({
   pageContent, onShowWorkspace,
 }) {
   const [projects, setProjects] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
+  const route = useWorkspaceRoute(onShowWorkspace);
+  const selectProject = (id) => route.navigate(workspacePath(id));
   const [loadError, setLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [createError, setCreateError] = useState("");
   const [creating, setCreating] = useState(false);
-  const selected = projects?.find((project) => project.id === selectedId) ?? projects?.[0];
+  const selected = route.projectId == null ? projects?.[0] : projects?.find((project) => project.id === route.projectId);
+  const missingProject = projects && route.projectId != null && !selected;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,7 +51,7 @@ export default function Projects({
     try {
       const project = await api("/projects", { method: "POST", data });
       setProjects((current) => sortProjects([...current.filter((entry) => entry.id !== project.id), project]));
-      setSelectedId(project.id);
+      selectProject(project.id);
       onShowWorkspace?.();
       setLoadAttempt((current) => current + 1);
       form.reset();
@@ -64,15 +67,16 @@ export default function Projects({
   }
 
   function removeProject(id) {
+    route.navigate("/", true);
     setProjects((current) => current.filter((project) => project.id !== id));
   }
 
   return (
-    <ProjectWorkspace key={selected?.id ?? "empty"} selected={selected} projects={projects}
-      onSelect={setSelectedId} accountId={accountId} invitationRevision={invitationRevision}
+    <ProjectWorkspace key={`${selected?.id ?? "empty"}-${route.revision}`} route={route} selected={selected} projects={projects}
+      onSelect={selectProject} accountId={accountId} invitationRevision={invitationRevision}
       membershipRevision={membershipRevision} boardRevision={boardRevisions[selected?.id]}
       onProjectUpdated={updateProject} onAccessRemoved={() => removeProject(selected.id)}
-      pageContent={pageContent} onShowWorkspace={onShowWorkspace}>
+      pageContent={pageContent ?? (missingProject ? <p role="alert">Project unavailable. Choose another project.</p> : null)} onShowWorkspace={onShowWorkspace}>
       {projects && (
         <details className="project-create" open={projects.length === 0}>
           <summary><span aria-hidden="true">+</span> New project</summary>
@@ -100,12 +104,12 @@ export default function Projects({
 }
 
 function ProjectWorkspace({
-  selected, projects, onSelect, accountId, invitationRevision, membershipRevision, boardRevision,
+  selected, projects, onSelect, route, accountId, invitationRevision, membershipRevision, boardRevision,
   onProjectUpdated, onAccessRemoved, pageContent, onShowWorkspace, children,
 }) {
   const [showProjectSettings, setShowProjectSettings] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const workspace = useBoards({ projectId: selected?.id, revision: boardRevision, membershipRevision });
+  const workspace = useBoards({ route, projectId: selected?.id, revision: boardRevision, membershipRevision });
   const showSettings = showProjectSettings && selected?.role === "owner";
 
   return (
@@ -123,9 +127,13 @@ function ProjectWorkspace({
                   <button className="project-disclosure" aria-expanded={expanded}
                     aria-controls={expanded ? "project-navigation" : undefined}
                     onClick={() => {
-                      if (active && !pageContent) setCollapsed(!collapsed);
-                      else {
-                        onSelect(project.id);
+                      if (active && !pageContent) {
+                        if (route.projectId == null) onSelect(project.id);
+                        setCollapsed(!collapsed);
+                      } else {
+                        if (active && workspace.board) workspace.openBoard(workspace.board.id, route.view);
+                        else onSelect(project.id);
+                        setShowProjectSettings(false);
                         setCollapsed(false);
                         onShowWorkspace?.();
                       }
@@ -137,6 +145,7 @@ function ProjectWorkspace({
                       {project.role === "owner" && (
                         <button aria-current={showSettings && !pageContent ? "page" : undefined}
                           onClick={() => {
+                            onSelect(project.id);
                             setShowProjectSettings(true);
                             onShowWorkspace?.();
                           }}>Project settings</button>
@@ -167,7 +176,7 @@ function ProjectWorkspace({
                 </div>
                 <button className="button" onClick={() => {
                   setShowProjectSettings(false);
-                  workspace.setPanel(null);
+                  workspace.openBoard(workspace.board?.id ?? null);
                 }}>Back to board</button>
               </header>
               <ProjectSettings project={selected} accountId={accountId} invitationRevision={invitationRevision}

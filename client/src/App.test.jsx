@@ -12,6 +12,7 @@ const socket = vi.hoisted(() => ({
 vi.mock("socket.io-client", () => ({ io: () => socket }));
 
 afterEach(() => {
+  window.history.replaceState(null, "", "/");
   cleanup();
   socket.callbacks.clear();
   vi.unstubAllGlobals();

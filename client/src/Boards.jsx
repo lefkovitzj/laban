@@ -2,17 +2,19 @@ import { useEffect, useRef, useState } from "react";
 
 import Cards, { Activity } from "./Cards.jsx";
 import BoardForm from "./BoardForm.jsx";
+import { workspacePath } from "./useWorkspaceRoute.js";
 import { api } from "./api.js";
 
-export function useBoards({ projectId, revision = 0, membershipRevision = 0 }) {
+export function useBoards({ projectId, route, revision = 0, membershipRevision = 0 }) {
   const [boards, setBoards] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(route?.boardId ?? null);
   const [loadError, setLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [panel, setPanel] = useState(null);
+  const [panel, setPanel] = useState(route?.view ?? null);
   const [saving, setSaving] = useState(false);
   const boardLoad = useRef(null);
-  const board = boards?.find((entry) => entry.id === selectedId) ?? boards?.[0];
+  const board = selectedId == null ? boards?.[0] : boards?.find((entry) => entry.id === selectedId);
+  const missingBoard = boards && selectedId != null && !board;
   const path = `/projects/${projectId}/boards`;
 
   useEffect(() => {
@@ -55,25 +57,25 @@ export function useBoards({ projectId, revision = 0, membershipRevision = 0 }) {
       }
       setBoards((current) => current && [...current.filter((entry) => entry.id !== updated.id), updated]
         .sort((first, second) => first.id - second.id));
-      setSelectedId(updated.id);
-      setPanel(null);
+      openBoard(updated.id);
     } finally {
       setSaving(false);
     }
   }
 
-  function openBoard(id) {
-    setPanel(null);
+  function openBoard(id, view = null) {
+    route?.navigate(workspacePath(projectId, id, null, view));
+    setPanel(view);
     setSelectedId(id);
   }
 
   function reload() {
     setLoadError("");
-    setPanel(null);
+    setPanel(route?.view ?? null);
     setLoadAttempt((current) => current + 1);
   }
 
-  return { boards, board, loadError, panel, setPanel, saving, saveBoard, openBoard, reload };
+  return { boards, board, route, missingBoard, loadError, panel, setPanel, saving, saveBoard, openBoard, reload };
 }
 
 export function BoardNavigation({ workspace, active, onOpen }) {
@@ -86,7 +88,7 @@ export function BoardNavigation({ workspace, active, onOpen }) {
       <nav aria-label="Project boards">
         {boards.map((entry) => (
           <button key={entry.id} type="button" disabled={saving}
-            aria-current={active && entry.id === board.id && panel !== "create" ? "page" : undefined}
+            aria-current={active && entry.id === board?.id && panel !== "create" ? "page" : undefined}
             onClick={() => onOpen(entry.id)}>
             {entry.name}
           </button>
@@ -97,7 +99,7 @@ export function BoardNavigation({ workspace, active, onOpen }) {
 }
 
 export default function Boards({ projectName, workspace }) {
-  const { boards, board, loadError, panel, setPanel, saving, saveBoard, reload } = workspace;
+  const { boards, board, route, missingBoard, openBoard, loadError, panel, setPanel, saving, saveBoard, reload } = workspace;
   const creating = panel === "create";
   const title = creating ? "Create board" : board?.name ?? projectName;
 
@@ -121,22 +123,23 @@ export default function Boards({ projectName, workspace }) {
         </div>
       )}
       {boards === null && !loadError && <p className="workspace-section muted">Loading boards…</p>}
-      {boards?.length === 0 && !creating && <p className="surface workspace-section muted">No boards yet.</p>}
+      {missingBoard && !creating && <p role="alert">Board unavailable. Choose another board.</p>}
+      {boards?.length === 0 && !missingBoard && !creating && <p className="surface workspace-section muted">No boards yet.</p>}
       {creating ? (
         <div className="surface workspace-section">
-          <BoardForm onSave={saveBoard} onCancel={() => setPanel(null)} saving={saving} />
+          <BoardForm onSave={saveBoard} onCancel={() => setPanel(route?.view ?? null)} saving={saving} />
         </div>
       ) : board && (
         <>
           <nav className="workspace-tabs" aria-label="Board views">
             <button aria-current={panel === null ? "page" : undefined} disabled={saving}
-              onClick={() => setPanel(null)}>Kanban</button>
+              onClick={() => openBoard(board.id)}>Kanban</button>
             <button aria-current={panel === "scrum" ? "page" : undefined} disabled={saving}
-              onClick={() => setPanel("scrum")}>Scrum</button>
+              onClick={() => openBoard(board.id, "scrum")}>Scrum</button>
             <button aria-current={panel === "calendar" ? "page" : undefined} disabled={saving}
-              onClick={() => setPanel("calendar")}>Calendar</button>
+              onClick={() => openBoard(board.id, "calendar")}>Calendar</button>
             <button aria-current={panel === "timeline" ? "page" : undefined} disabled={saving}
-              onClick={() => setPanel("timeline")}>Timeline</button>
+              onClick={() => openBoard(board.id, "timeline")}>Timeline</button>
             <button aria-current={panel === "activity" ? "page" : undefined}
               onClick={() => setPanel("activity")}>Project activity</button>
             <button aria-current={panel === "settings" ? "page" : undefined} disabled={saving}
@@ -144,13 +147,13 @@ export default function Boards({ projectName, workspace }) {
           </nav>
           {panel === "settings" ? (
             <div className="surface">
-              <BoardForm key={board.id} board={board} saving={saving} onCancel={() => setPanel(null)}
+              <BoardForm key={board.id} board={board} saving={saving} onCancel={() => setPanel(route?.view ?? null)}
                 onReload={reload} onSave={(data) => saveBoard(data, board.id)} />
             </div>
           ) : panel === "activity" ? (
             <Activity board={board} />
           ) : (
-            <Cards key={board.id} board={board} view={panel} />
+            <Cards key={board.id} route={route} board={board} view={panel} />
           )}
         </>
       )}
