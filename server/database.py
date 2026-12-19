@@ -6,8 +6,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column, registry, sessionmaker
 
-from models import Base, BoardColumnRecord, CardRecord
-from models.cards import BoardTag, CardLink
+from models import Base, BoardColumnRecord, BoardRecord, CardRecord
+from models.cards import CardLink, ProjectTag
 
 engine = create_engine(
     "postgresql+psycopg://",
@@ -38,8 +38,9 @@ class LegacyCardDetails:
 
 def _migrate_card_details(session: Session) -> None:
     query = (
-        select(CardRecord, BoardColumnRecord.board_id, LegacyCardDetails)
+        select(CardRecord, BoardRecord.project_id, LegacyCardDetails)
         .join(BoardColumnRecord, BoardColumnRecord.id == CardRecord.column_id)
+        .join(BoardRecord, BoardRecord.id == BoardColumnRecord.board_id)
         .join(LegacyCardDetails, LegacyCardDetails.card_id == CardRecord.id)
         .where(
             (LegacyCardDetails.tags != []) | LegacyCardDetails.attachment.is_not(None)
@@ -50,9 +51,9 @@ def _migrate_card_details(session: Session) -> None:
     if not rows:
         return
     known = {
-        (tag.board_id, tag.title_key): tag for tag in session.scalars(select(BoardTag))
+        (tag.project_id, tag.title_key): tag for tag in session.scalars(select(ProjectTag))
     }
-    for card, board_id, details in rows:
+    for card, project_id, details in rows:
         link = details.attachment
         if link and link not in card.description.split():
             card.description = (
@@ -63,12 +64,12 @@ def _migrate_card_details(session: Session) -> None:
         for value in details.tags:
             title = value if isinstance(value, str) else value["title"]
             key = title.casefold()
-            if (board_id, key) not in known:
+            if (project_id, key) not in known:
                 color = "#daf38a" if isinstance(value, str) else value["color"]
-                known[board_id, key] = BoardTag(
-                    board_id=board_id, title=title, title_key=key, color=color
+                known[project_id, key] = ProjectTag(
+                    project_id=project_id, title=title, title_key=key, color=color
                 )
-            tag = known[board_id, key]
+            tag = known[project_id, key]
             if tag not in card.tags:
                 card.tags.append(tag)
         details.tags = []
@@ -102,10 +103,56 @@ def _migrate_related_cards(session: Session) -> None:
             card.version += 1
 
 
+def _migrate_project_tags(connection) -> None:
+    # Rename in place so the existing card_tags foreign key follows the catalog.
+    connection.exec_driver_sql("ALTER TABLE board_tags RENAME TO project_tags")
+    connection.exec_driver_sql("""
+        ALTER TABLE project_tags ADD COLUMN project_id bigint REFERENCES projects(id) ON DELETE CASCADE
+    """)
+    connection.exec_driver_sql("""
+        UPDATE project_tags SET project_id = boards.project_id
+        FROM boards WHERE boards.id = project_tags.board_id
+    """)
+    # Reattach cards before removing duplicates. The oldest tag supplies the title and color.
+    connection.exec_driver_sql("""
+        INSERT INTO card_tags (card_id, tag_id)
+        SELECT links.card_id, tags.canonical
+        FROM card_tags links JOIN (
+            SELECT id, min(id) OVER (PARTITION BY project_id, title_key) AS canonical
+            FROM project_tags
+        ) tags ON tags.id = links.tag_id
+        WHERE tags.id <> tags.canonical
+        ON CONFLICT DO NOTHING
+    """)
+    connection.exec_driver_sql("""
+        DELETE FROM project_tags
+        WHERE id NOT IN (SELECT min(id) FROM project_tags GROUP BY project_id, title_key)
+    """)
+    connection.exec_driver_sql("""
+        ALTER TABLE project_tags DROP COLUMN board_id, ALTER COLUMN project_id SET NOT NULL,
+            ADD UNIQUE (project_id, title_key)
+    """)
+
+
 def initialize_schema() -> None:
     with engine.begin() as connection:
         # Serialize schema creation when multiple app processes start together.
         connection.execute(select(func.pg_advisory_xact_lock(493471930)))
+        schema = inspect(connection)
+        if schema.has_table("cards") and not any(
+            column["name"] == "backlog_project_id" for column in schema.get_columns("cards")
+        ):
+            connection.exec_driver_sql("""
+                ALTER TABLE cards
+                    ALTER COLUMN column_id DROP NOT NULL,
+                    ADD COLUMN backlog_project_id bigint REFERENCES projects(id) ON DELETE CASCADE,
+                    ADD COLUMN ready boolean NOT NULL DEFAULT false,
+                    ADD CONSTRAINT ck_card_location CHECK ((column_id IS NULL) <> (backlog_project_id IS NULL)),
+                    ADD CONSTRAINT ck_backlog_ready CHECK (NOT ready OR backlog_project_id IS NOT NULL),
+                    ADD UNIQUE (backlog_project_id, position) DEFERRABLE INITIALLY DEFERRED
+            """)
+        if schema.has_table("board_tags"):
+            _migrate_project_tags(connection)
         Base.metadata.create_all(connection)
         with Session(bind=connection) as session, session.begin():
             if inspect(connection).has_table("card_details"):

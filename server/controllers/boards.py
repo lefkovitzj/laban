@@ -19,9 +19,9 @@ router = APIRouter(
 
 
 BOARD_ERRORS = {
-    cards.InvalidTagError: (422, "Choose tags from this board."),
-    cards.TagConflictError: (409, "This tag name is taken or the tag changed. Review the board tags and try again."),
-    cards.InvalidCollaborationError: (422, "Choose current project members and other cards on this board."),
+    cards.InvalidTagError: (422, "Choose tags from this project."),
+    cards.TagConflictError: (409, "This tag name is taken or the tag changed. Review the project tags and try again."),
+    cards.InvalidCollaborationError: (422, "Choose current project members and other cards in this project."),
     cards.CardNotFoundError: (404, "Card not found."),
     cards.CardChangedError: (409, "Card changed. Close and reopen it to review the latest version."),
     boards.ColumnOccupiedError: (409, "Move all cards out of a column before removing it."),

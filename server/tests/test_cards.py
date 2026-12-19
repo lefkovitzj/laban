@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from database import LegacyCardDetails, _migrate_card_details
 from main import app
 from models import AccountRecord, BoardColumnRecord, BoardRecord, CardRecord
-from models.cards import BoardTag
+from models.cards import ProjectTag
 from services import boards, cards, projects
 from views.cards import CardInput, CardUpdate
 
@@ -48,6 +48,7 @@ def card(number, column, position):
         title="Work",
         description="",
         version=1,
+        ready=False,
     )
 
 
@@ -170,8 +171,8 @@ def test_collaboration_updates_and_activity_include_only_the_new_comment(workspa
     session.get.return_value = item
     members = [ACCOUNT, AccountRecord(id=8, display_name="Alex")]
     tags = [
-        BoardTag(id=4, title="Home", color="#daf38a", version=1),
-        BoardTag(id=5, title="Urgent", color="#ff1234", version=1),
+        ProjectTag(id=4, title="Home", color="#daf38a", version=1),
+        ProjectTag(id=5, title="Urgent", color="#ff1234", version=1),
     ]
     session.scalars.side_effect = [[item], tags, members, [2], members]
 
@@ -296,7 +297,7 @@ def test_removing_member_logs_assignment_change(workspace):
     assert event.after["assignees"] == []
 
 
-def test_legacy_tags_are_shared_only_within_their_board(workspace):
+def test_legacy_tags_are_shared_only_within_their_project(workspace):
     session, _, _ = workspace
     first, second, other = (card(i, 41, i) for i in range(3))
     home = LegacyCardDetails(tags=[{"title": "Home", "color": "#ffee00"}])
@@ -311,7 +312,7 @@ def test_legacy_tags_are_shared_only_within_their_board(workspace):
     assert first.tags[0] is second.tags[0]
     assert second.tags[0].color == "#ffee00"
     assert first.tags[0] is not other.tags[0]
-    assert other.tags[0].board_id == 32
+    assert other.tags[0].project_id == 32
     assert home.tags == duplicate.tags == separate.tags == []
 
 
@@ -321,9 +322,9 @@ TAG_URL = "/api/projects/23/boards/31/tags"
 def test_tag_update_changes_every_linked_card_and_records_history(workspace):
     session, lock, notify = workspace
     board = session.scalar.return_value
-    session.scalar.side_effect = [board, None]
-    tag = BoardTag(
-        id=4, board_id=31, title="Home", title_key="home", version=1, color="#daf38a"
+    session.scalar.side_effect = [board, None, board, board]
+    tag = ProjectTag(
+        id=4, project_id=23, title="Home", title_key="home", version=1, color="#daf38a"
     )
     session.get.return_value = tag
     items = [card(1, 41, 0), card(2, 42, 0)]
@@ -351,13 +352,13 @@ def test_tag_update_changes_every_linked_card_and_records_history(workspace):
         assert event.after["tags"][0]["color"] == "#ffaabb"
 
 
-def test_tag_writes_reject_other_boards_conflicts_and_invalid_colors(workspace):
+def test_tag_writes_reject_other_projects_conflicts_and_invalid_colors(workspace):
     session, _, notify = workspace
-    tag = BoardTag(id=9, board_id=32, version=2)
+    tag = ProjectTag(id=9, project_id=24, version=2)
     session.get.return_value = tag
     data = {"title": "Work", "version": 1}
     assert client.put(f"{TAG_URL}/9", headers=HEADERS, json=data).status_code == 422
-    tag.board_id = 31
+    tag.project_id = 23
     assert client.put(f"{TAG_URL}/9", headers=HEADERS, json=data).status_code == 409
     session.scalar.side_effect = [session.scalar.return_value, 9]
     assert (
@@ -486,3 +487,114 @@ def test_board_card_list_exposes_last_activity_without_adding_it_to_writable_car
         access.assert_called_once_with(session, 23, 7)
         assert response.json()[0]["last_activity_at"] == "2026-04-03T12:00:00Z"
         assert "last_activity_at" not in CardUpdate.model_fields
+
+
+BACKLOG = "/api/projects/23/backlog/cards"
+
+
+def test_backlog_creation_is_ranked_without_a_board(workspace):
+    session, lock, notify = workspace
+    first = card(1, None, 0)
+    first.backlog_project_id = 23
+    session.scalars.return_value = [first]
+
+    def assign_id():
+        session.add.call_args.args[0].id = 2
+
+    session.flush.side_effect = assign_id
+    response = client.post(
+        BACKLOG, headers=HEADERS, json={"title": "Plan", "column_id": None, "ready": True}
+    )
+    assert response.status_code == 201
+    lock.assert_called_once_with(session, 23, 7)
+    session.scalar.assert_not_called()
+    notify.assert_awaited_once_with(23, None)
+    created = session.add.call_args_list[0].args[0]
+    assert created.backlog_project_id == 23 and created.position == 1
+    assert response.json()["ready"] is True
+    event = session.add.call_args.args[0]
+    assert event.after["board_id"] is None and event.after["status"] == "Ready"
+
+
+def test_backlog_transfer_and_reordering_preserve_identity_history_and_tags(workspace):
+    session, _, _ = workspace
+    moving, sibling, waiting = card(1, 41, 0), card(2, 41, 1), card(3, None, 0)
+    waiting.backlog_project_id = 23
+    moving.tags = [ProjectTag(id=4, project_id=23, title="Work", color="#ffaa00", version=1)]
+    session.get.return_value = moving
+    session.scalars.return_value = [moving, sibling, waiting]
+
+    def move(path, version, column_id, **changes):
+        return client.put(
+            f"{path}/1", headers=HEADERS,
+            json={"title": "Work", "version": version, "column_id": column_id, **changes},
+        )
+
+    assert move(URL, 1, None).status_code == 200
+    assert moving.backlog_project_id == 23 and moving.column_id is None
+    assert moving.position == 1 and sibling.position == 0
+    event = session.add.call_args.args[0]
+    assert (event.before["board"], event.after["board"]) == ("Weekly", "Backlog")
+    session.scalars.return_value = [waiting, moving]
+    assert move(BACKLOG, 1, None, position=0).status_code == 409
+    assert move(BACKLOG, 2, None, position=0, ready=True).status_code == 200
+    assert moving.ready and moving.position == 0 and waiting.position == 1
+    session.scalars.return_value = [moving, waiting, sibling]
+    response = move(BACKLOG, 3, 41, ready=True)
+    assert response.status_code == 200
+    assert moving.id == 1 and moving.column_id == 41 and moving.backlog_project_id is None
+    assert not moving.ready and moving.position == 1 and waiting.position == 0
+    assert response.json()["tags"][0]["id"] == 4
+    event = session.add.call_args.args[0]
+    assert (event.before["board"], event.after["board"]) == ("Backlog", "Weekly")
+
+
+def test_backlog_rejects_wrong_project_card_and_destination(workspace):
+    session, lock, notify = workspace
+    waiting = card(1, None, 0)
+    waiting.backlog_project_id = 24
+    session.get.return_value = waiting
+    assert client.delete(f"{BACKLOG}/1?version=1", headers=HEADERS).status_code == 404
+    waiting.backlog_project_id = 23
+    session.scalar.return_value = None
+    response = client.put(
+        f"{BACKLOG}/1", headers=HEADERS, json={"title": "Work", "version": 1, "column_id": 99}
+    )
+    assert response.status_code == 422
+    lock.side_effect = projects.ProjectNotFoundError
+    assert client.delete(f"{BACKLOG}/1?version=1", headers=HEADERS).status_code == 404
+    session.delete.assert_not_called()
+    notify.assert_not_awaited()
+
+
+def test_backlog_deletion_compacts_rank_and_records_history(workspace):
+    session, _, _ = workspace
+    first, second = card(1, None, 0), card(2, None, 1)
+    first.backlog_project_id = second.backlog_project_id = 23
+    session.get.return_value = first
+    session.scalars.side_effect = [[first, second], []]
+    assert client.delete(f"{BACKLOG}/1?version=1", headers=HEADERS).status_code == 204
+    session.delete.assert_called_once_with(first)
+    assert second.position == 0 and second.version == 2
+    assert session.add.call_args.args[0].before["board"] == "Backlog"
+
+
+def test_project_tag_edit_records_both_board_and_backlog_history(workspace):
+    session, _, notify = workspace
+    tag = ProjectTag(id=4, project_id=23, title="Work", title_key="work", color="#ffffff", version=1)
+    board = session.scalar.return_value
+    session.scalar.side_effect = [None, board]
+    session.get.return_value = tag
+    items = [card(1, None, 0), card(2, 41, 0)]
+    items[0].backlog_project_id = 23
+    for item in items:
+        item.tags = [tag]
+    session.scalars.return_value = items
+    response = client.put(
+        "/api/projects/23/tags/4", headers=HEADERS, json={"title": "Planning", "version": 1}
+    )
+    assert response.status_code == 200
+    events = [call.args[0] for call in session.add.call_args_list[1:]]
+    assert [event.after["board"] for event in events] == ["Backlog", "Weekly"]
+    assert all(event.after["tags"][0]["title"] == "Planning" for event in events)
+    notify.assert_awaited_once_with(23, None)

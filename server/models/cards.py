@@ -19,12 +19,12 @@ from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 from .base import Base
 
 
-class BoardTag(Base):
-    __tablename__ = "board_tags"
-    __table_args__ = (UniqueConstraint("board_id", "title_key"),)
+class ProjectTag(Base):
+    __tablename__ = "project_tags"
+    __table_args__ = (UniqueConstraint("project_id", "title_key"),)
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
-    board_id: Mapped[int] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"))
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     title: Mapped[str] = mapped_column(String(50))
     title_key: Mapped[str]
     color: Mapped[str] = mapped_column(String(7))
@@ -37,7 +37,7 @@ card_tags = Table(
     Column("card_id", ForeignKey("cards.id", ondelete="CASCADE"), primary_key=True),
     Column(
         "tag_id",
-        ForeignKey("board_tags.id", ondelete="CASCADE"),
+        ForeignKey("project_tags.id", ondelete="CASCADE"),
         primary_key=True,
         index=True,
     ),
@@ -48,6 +48,9 @@ class CardRecord(Base):
     __tablename__ = "cards"
     __table_args__ = (
         CheckConstraint("position >= 0"),
+        CheckConstraint("(column_id IS NULL) <> (backlog_project_id IS NULL)", name="ck_card_location"),
+        CheckConstraint("NOT ready OR backlog_project_id IS NOT NULL", name="ck_backlog_ready"),
+        UniqueConstraint("backlog_project_id", "position", deferrable=True, initially="DEFERRED"),
         CheckConstraint("start_date <= due_date"),
         UniqueConstraint(
             "column_id", "position", deferrable=True, initially="DEFERRED"
@@ -56,7 +59,9 @@ class CardRecord(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     last_activity_at: Mapped[datetime | None] = query_expression()
-    column_id: Mapped[int] = mapped_column(
+    backlog_project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    ready: Mapped[bool] = mapped_column(server_default="false")
+    column_id: Mapped[int | None] = mapped_column(
         ForeignKey("board_columns.id", ondelete="CASCADE")
     )
     position: Mapped[int]
@@ -75,8 +80,8 @@ class CardRecord(Base):
         order_by="CardComment.id", lazy="selectin", cascade="all, delete-orphan"
     )
 
-    tags: Mapped[list[BoardTag]] = relationship(
-        secondary=card_tags, lazy="selectin", order_by=BoardTag.id
+    tags: Mapped[list[ProjectTag]] = relationship(
+        secondary=card_tags, lazy="selectin", order_by=ProjectTag.id
     )
 
     @property

@@ -171,9 +171,9 @@ def remove_member(project_id: int, account_id: int, member_id: int) -> None:
         membership = _member_for_change(session, project_id, account_id, member_id, removing_owner=True)
         assigned = select(CardRecord, BoardRecord).select_from(CardRecord).join(
             CardAssignment, CardAssignment.card_id == CardRecord.id
-        ).join(BoardColumnRecord, BoardColumnRecord.id == CardRecord.column_id).join(
+        ).outerjoin(BoardColumnRecord, BoardColumnRecord.id == CardRecord.column_id).outerjoin(
             BoardRecord, BoardRecord.id == BoardColumnRecord.board_id
-        ).where(BoardRecord.project_id == project_id, CardAssignment.account_id == member_id)
+        ).where(CardAssignment.project_id == project_id, CardAssignment.account_id == member_id)
         actor = session.get(AccountRecord, account_id)
         for card, board in session.execute(assigned):
             before = snapshot(board, card)

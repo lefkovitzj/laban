@@ -49,7 +49,8 @@ class CardFields(BaseModel):
     description: str = Field(default="", max_length=100000)
     start_date: date | None = None
     due_date: date | None = None
-    column_id: int = Field(gt=0, le=2**63 - 1, strict=True)
+    column_id: Identifier | None
+    ready: bool = Field(default=False, strict=True)
     position: int | None = Field(default=None, ge=0, strict=True)
 
     assignee_ids: list[Identifier] = Field(default_factory=list)

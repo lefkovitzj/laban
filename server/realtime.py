@@ -91,7 +91,7 @@ async def notify_board_created(project_id: int, board_id: int) -> None:
     await _notify_project(BOARD_CREATED, project_id, board_id)
 
 
-async def notify_board_updated(project_id: int, board_id: int) -> None:
+async def notify_board_updated(project_id: int, board_id: int | None) -> None:
     await _notify_project(BOARD_UPDATED, project_id, board_id)
 
 

@@ -19,15 +19,15 @@ def members(project_id: int):
     )
 
 
-def snapshot(board: BoardRecord, card: CardRecord) -> dict:
-    column = next(c for c in board.columns if c.id == card.column_id)
+def snapshot(board: BoardRecord | None, card: CardRecord) -> dict:
+    column = next(c for c in board.columns if c.id == card.column_id) if board else None
     return {
         **Card.model_validate(card).model_dump(mode="json", exclude={"comments"}),
-        "board_id": board.id,
-        "board": board.name,
-        "status": column.name,
-        "is_workflow_start": column.is_workflow_start,
-        "is_completion": column.is_completion,
+        "board_id": board.id if board else None,
+        "board": board.name if board else "Backlog",
+        "status": column.name if column else ("Ready" if card.ready else "Needs refinement"),
+        "is_workflow_start": column.is_workflow_start if column else False,
+        "is_completion": column.is_completion if column else False,
     }
 
 

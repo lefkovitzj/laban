@@ -154,3 +154,44 @@ def timings(
     project_id: ResourceId, board_id: ResourceId, account: CurrentAccount
 ) -> list[CardTiming]:
     return cards.workflow_timings(project_id, board_id, account.id)
+
+
+@router.get("/backlog/cards")
+def backlog(project_id: ResourceId, account: CurrentAccount) -> list[BoardCard]:
+    return index(project_id, None, account)
+
+
+@router.post("/backlog/cards", status_code=201, dependencies=write)
+async def create_backlog_card(project_id: ResourceId, account: CurrentAccount, data: CardInput) -> Card:
+    return await create(project_id, None, account, data)
+
+
+@router.put("/backlog/cards/{card_id}", dependencies=write)
+async def update_backlog_card(
+    project_id: ResourceId, card_id: ResourceId, account: CurrentAccount, data: CardUpdate
+) -> Card:
+    return await update(project_id, None, card_id, account, data)
+
+
+@router.delete("/backlog/cards/{card_id}", status_code=204, dependencies=write)
+async def delete_backlog_card(
+    project_id: ResourceId, card_id: ResourceId, account: CurrentAccount, version: int = Query(gt=0)
+) -> None:
+    await delete(project_id, None, card_id, account, version)
+
+
+@router.get("/tags")
+def project_tags(project_id: ResourceId, account: CurrentAccount) -> list[Tag]:
+    return tags(project_id, None, account)
+
+
+@router.post("/tags", status_code=201, dependencies=write)
+async def create_project_tag(project_id: ResourceId, account: CurrentAccount, data: TagInput) -> Tag:
+    return await create_tag(project_id, None, account, data)
+
+
+@router.put("/tags/{tag_id}", dependencies=write)
+async def update_project_tag(
+    project_id: ResourceId, tag_id: ResourceId, account: CurrentAccount, data: TagUpdate
+) -> Tag:
+    return await update_tag(project_id, None, tag_id, account, data)
