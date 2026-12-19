@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 
 function mount(items, tags = [], currentBoard = board) {
-  const tagPath = "/api/projects/23/boards/31/tags";
+  const tagPath = "/api/projects/23/tags";
   const fetchApi = vi.fn(async (url, { method, body }) => {
     if (url === tagPath && method === "GET") return Response.json(tags);
     if (url.startsWith(tagPath)) {
@@ -125,7 +125,7 @@ test("saves member, tag, link, blocker and comment inputs without resending the 
   fireEvent.click(screen.getByText("Update tag"));
   await screen.findByLabelText("Edit tag Urgent");
   fireEvent.click(screen.getByText("Done", { selector: "button" }));
-  expect(fetchApi).toHaveBeenCalledWith("/api/projects/23/boards/31/tags/1", expect.objectContaining({
+  expect(fetchApi).toHaveBeenCalledWith("/api/projects/23/tags/1", expect.objectContaining({
     method: "PUT", body: JSON.stringify({ title: "Urgent", color: "#ffaabb", version: 1 }),
   }));
   fireEvent.change(screen.getByLabelText("Add comment"), { target: { value: "Looks good" } });
@@ -172,7 +172,7 @@ test("dismisses the editor on backdrop click", async () => {
   expect(fetchApi.mock.calls.every(([, options]) => options.method === "GET")).toBe(true);
 });
 
-test("selects existing board tags and unassigns a tag without editing its definition", async () => {
+test("selects existing project tags and unassigns a tag without editing its definition", async () => {
   const home = { id: 4, title: "Home", color: "#abcdef", version: 1 };
   const work = { id: 6, title: "Work", color: "#123456", version: 1 };
   const fetchApi = mount([{ ...card, tags: [home] }], [home, work]);

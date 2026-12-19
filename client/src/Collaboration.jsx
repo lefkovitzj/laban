@@ -8,7 +8,7 @@ export function tagStyle(color) {
   return { backgroundColor: color, color: light > .18 ? "#101410" : "#fff" };
 }
 
-export function CardDialog({ title, close, busy, children }) {
+export function CardDialog({ title, close, closeLabel = "Done", busy, children }) {
   const ref = useRef(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -31,7 +31,7 @@ export function CardDialog({ title, close, busy, children }) {
       }}>
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold">{title}</h3>
-        <button type="button" className="button button-compact" onClick={close} disabled={busy}>Done</button>
+        <button type="button" className="button button-compact" onClick={close} disabled={busy}>{closeLabel}</button>
       </div>
       {children}
     </dialog>
@@ -112,8 +112,8 @@ function Tags({ initial, catalog, changed, saveTag, busy }) {
                     onChange={(event) => setColor(event.target.value)} />
                 </div>
                 <small className="muted">{editing.id
-                  ? "Saving updates this tag on every card on this board."
-                  : "This creates a shared board tag and selects it for this card."}</small>
+                  ? "Saving updates this tag on every card in this project."
+                  : "This creates a shared project tag and selects it for this card."}</small>
                 {(duplicate || error) && <small role="alert">{duplicate ? "This tag already exists." : error}</small>}
                 <div className="flex flex-wrap justify-end gap-2">
                   <button className="button" type="button" onClick={() => setEditing(null)}>Cancel tag edit</button>

@@ -44,7 +44,8 @@ export function filterCards(cards, filter, names, board, today) {
       if (!terms.every((term) => /^#\d+$/.test(term) ? term === `#${card.id}` : text.includes(term))) return false;
     }
     if (filter.members.length && !filter.members.some((id) => id === "none" ? !assigned.length : assigned.includes(id))) return false;
-    if (filter.statuses.length && !filter.statuses.includes(card.column_id)) return false;
+    const statusKey = board.backlog ? (card.ready ? "ready" : "refine") : card.column_id;
+    if (filter.statuses.length && !filter.statuses.includes(statusKey)) return false;
     if (filter.completion.length && !filter.completion.includes(done)) return false;
     if (filter.dates.length && !dueMatches(card, filter, today, done)) return false;
     if (filter.comparison && filter.date) {
@@ -145,13 +146,23 @@ export default function CardFilters({ filter, setFilter, count, total, members, 
               </details>
             </fieldset>
             <fieldset>
-              <legend>Card status</legend>
-              {option("completion", true, "Marked as complete")}
-              {option("completion", false, "Not marked as complete")}
-              <details>
-                <summary>Select statuses</summary>
-                {board.columns.map((column) => option("statuses", column.id, column.name))}
-              </details>
+              {board.backlog ? (
+                <>
+                  <legend>Readiness</legend>
+                  {option("statuses", "ready", "Ready")}
+                  {option("statuses", "refine", "Needs refinement")}
+                </>
+              ) : (
+                <>
+                  <legend>Card status</legend>
+                  {option("completion", true, "Marked as complete")}
+                  {option("completion", false, "Not marked as complete")}
+                  <details>
+                    <summary>Select statuses</summary>
+                    {board.columns.map((column) => option("statuses", column.id, column.name))}
+                  </details>
+                </>
+              )}
             </fieldset>
             <fieldset>
               <legend>Due date</legend>

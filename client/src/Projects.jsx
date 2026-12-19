@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { appearanceProps } from "./Appearance.jsx";
+import Backlog from "./Backlog.jsx";
 import Boards, { BoardNavigation, useBoards } from "./Boards.jsx";
 import ProjectSettings from "./ProjectSettings.jsx";
 import useWorkspaceRoute, { workspacePath } from "./useWorkspaceRoute.js";
@@ -151,7 +152,13 @@ function ProjectWorkspace({
                             onShowWorkspace?.();
                           }}>Project settings</button>
                       )}
-                      <BoardNavigation workspace={workspace} active={!showSettings && !pageContent}
+                      <button aria-current={route.backlog && !pageContent ? "page" : undefined}
+                        onClick={() => {
+                          setShowProjectSettings(false);
+                          route.navigate(workspacePath(project.id, null, null, "backlog"));
+                          onShowWorkspace?.();
+                        }}>Backlog</button>
+                      <BoardNavigation workspace={workspace} active={!showSettings && !route.backlog && !pageContent}
                         onOpen={(id) => {
                           workspace.openBoard(id);
                           setShowProjectSettings(false);
@@ -168,7 +175,9 @@ function ProjectWorkspace({
       </aside>
       <main id="workspace" className="workspace-content">
         {pageContent ?? (selected ? (
-          showSettings ? (
+          route.backlog ? (
+            <Backlog project={selected} workspace={workspace} accountId={accountId} />
+          ) : showSettings ? (
             <section {...appearanceProps(selected)} aria-labelledby="project-settings-page">
               <header className="workspace-hero">
                 <div>

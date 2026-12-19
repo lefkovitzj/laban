@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 
-import { Blockers, CardSummary, Collaboration, Discussion, collaborationData } from "./Collaboration.jsx";
+import { Blockers, CardDialog, CardSummary, Collaboration, Discussion, collaborationData } from "./Collaboration.jsx";
 import { cardState, useToday } from "./cardDates.js";
 import CardFilters, { emptyFilters, filterCards } from "./CardFilters.jsx";
 import BoardShortcuts from "./BoardShortcuts.jsx";
@@ -13,7 +13,7 @@ import { workspacePath } from "./useWorkspaceRoute.js";
 import { api } from "./api.js";
 
 const fields = {
-  title: "Title", description: "Description", status: "Status", position: "Position",
+  board: "Board", title: "Title", description: "Description", status: "Status", position: "Position",
   start_date: "Start", due_date: "Due", tags: "Tags", assignees: "Assignees",
   blocker_ids: "Blocked by", related_ids: "Related cards", attachment: "Attachment",
 };
@@ -54,10 +54,41 @@ export function Activity({ board, cardId }) {
   );
 }
 
+function MoveToBoard({ boards, card, saving, error, close, move }) {
+  return (
+    <CardDialog title="Move to board" closeLabel="Cancel" busy={saving} close={close}>
+      <p className="muted mb-3">#{card.id} {card.title}</p>
+      <div className="grid gap-2">
+        {boards.map((target) => {
+          const start = target.columns.find((column) => column.is_workflow_start) ?? target.columns[0];
+          return start && (
+            <button type="button" key={target.id} className="button text-left" disabled={saving}
+              onClick={() => move(start.id)}>{target.name}</button>
+          );
+        })}
+        {!boards.length && <p>No boards available.</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </CardDialog>
+  );
+}
+
+function Destinations({ board, includeBacklog = true }) {
+  return (
+    <>
+      {includeBacklog && <option value="">Backlog</option>}
+      {board.columns.map((column) => (
+        <option key={column.id} value={column.id}>{column.name}</option>
+      ))}
+    </>
+  );
+}
+
 function Editor({ controls, initialField, beforeLeave, board, card, cards, members, tagPicker, complete, open, save, close, saving, error }) {
   const dirty = useRef(false);
   const dialog = useRef(null);
   const cardForm = useRef(null);
+  const [movingToBoard, setMovingToBoard] = useState(false);
   const [history, setHistory] = useState(false);
   const [confirm, setConfirm] = useState(initialField === "delete");
   const current = cards.find((item) => item.id === card.id);
@@ -65,7 +96,7 @@ function Editor({ controls, initialField, beforeLeave, board, card, cards, membe
     if (name === "delete") setConfirm(true);
     const field = cardForm.current.elements.namedItem(name);
     field?.focus();
-    if (name === "tags" || name === "assignees") field.click();
+    if (name === "tags" || name === "assignees" || name === "move") field?.click();
   }
 
   useImperativeHandle(controls, () => ({
@@ -97,12 +128,13 @@ function Editor({ controls, initialField, beforeLeave, board, card, cards, membe
     return () => { beforeLeave.current = null; };
   });
 
-  function saveDraft(destination = null, restoring = false) {
+  function saveDraft(destination = null, restoring = false, moveTo = null) {
     const form = new FormData(cardForm.current);
     const data = Object.fromEntries(form);
-    const columnId = Number(data.column_id);
+    const columnId = moveTo ?? (data.column_id ? Number(data.column_id) : null);
     return save({
       ...card, ...data, ...collaborationData(form),
+      ready: columnId === null && form.has("ready"),
       column_id: columnId, position: columnId === card.column_id ? card.position : null,
       start_date: data.start_date || null, due_date: data.due_date || null,
     }, false, destination, restoring);
@@ -140,17 +172,27 @@ function Editor({ controls, initialField, beforeLeave, board, card, cards, membe
                     required maxLength={200} defaultValue={card.title} />
                 </div>
               </div>
-              <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-                <label>Status
-                  <select className="field" name="column_id" defaultValue={card.column_id}>
-                    {board.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-                  </select>
-                </label>
+              <div className={board.backlog && !card.id ? "" : "grid items-start gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"}>
+                {board.backlog ? card.id && (
+                  <button type="button" name="move" className="button self-end" aria-haspopup="dialog"
+                    onClick={() => {
+                      if (cardForm.current.reportValidity()) setMovingToBoard(true);
+                    }}>Move to board</button>
+                ) : (
+                  <label>Status
+                    <select className="field" name="column_id" defaultValue={card.column_id}>
+                      <Destinations board={board} includeBacklog={!!card.id} />
+                    </select>
+                  </label>
+                )}
                 <div className="grid min-w-0 gap-2">
                   <Blockers card={card} cards={cards} complete={complete} navigate={navigate}
                     changed={() => { dirty.current = true; }} />
                 </div>
               </div>
+              {board.backlog && <label className="backlog-ready">
+                <input type="checkbox" role="switch" name="ready" defaultChecked={card.ready} /> Ready for a board
+              </label>}
               <Collaboration tagPicker={tagPicker} card={card} members={members.items}
                 changed={() => { dirty.current = true; }} />
               {members.warning}
@@ -183,14 +225,20 @@ function Editor({ controls, initialField, beforeLeave, board, card, cards, membe
           </footer>
         </fieldset>
       </form>
+      {movingToBoard && (
+        <MoveToBoard boards={board.destinations} card={card} saving={saving} error={error}
+          close={() => setMovingToBoard(false)} move={(columnId) => saveDraft(null, false, columnId)} />
+      )}
     </dialog>
   );
 }
 
 export default function Cards({ board, view, route, accountId }) {
-  const path = `/projects/${board.project_id}/boards/${board.id}/cards`;
+  const backlog = board.backlog;
+  const scope = backlog ? "backlog" : `boards/${board.id}`;
+  const path = `/projects/${board.project_id}/${scope}/cards`;
   const { items: cards, loaded, warning, reload } = useList(path, board);
-  const tagPath = `/projects/${board.project_id}/boards/${board.id}/tags`;
+  const tagPath = `/projects/${board.project_id}/tags`;
   const catalog = useList(tagPath, board);
   const [tagBusy, setTagBusy] = useState(false);
   const members = useList(`/projects/${board.project_id}/assignees`, board);
@@ -204,9 +252,19 @@ export default function Cards({ board, view, route, accountId }) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [moving, setMoving] = useState(null);
+  const [backlogCard, setBacklogCard] = useState(null);
+
+  function showMove(card) {
+    if (backlog) {
+      setError("");
+      setBacklogCard(card);
+    } else {
+      setMoving(card.id);
+    }
+  }
   const [drop, setDrop] = useState(null);
   const list = useRef(null);
-  const scrum = view === "scrum";
+  const scrum = backlog || view === "scrum";
   const [filter, setFilter] = useState(emptyFilters);
   const visible = filterCards(cards, filter, names, board, today);
   const groups = new Map(board.columns.map((column) => [column.id, []]));
@@ -288,7 +346,7 @@ export default function Cards({ board, view, route, accountId }) {
       return y < rect.top + rect.height / 2;
     });
     // Translate the visible drop target into the full column order, including hidden cards.
-    const columnId = Number(column.dataset.column);
+    const columnId = backlog ? null : Number(column.dataset.column);
     const siblings = cards.filter((item) => item.column_id === columnId && item.id !== card.id);
     const position = before ? siblings.findIndex((item) => item.id === Number(before.dataset.card)) : siblings.length;
     setDrop({
@@ -301,9 +359,16 @@ export default function Cards({ board, view, route, accountId }) {
     <>
       {warning}
       {loaded && !warning && !editor && linkedId != null && !linkedCard && (
-        <p role="alert">Card unavailable on this board. <button className="text-button" onClick={() => open(null)}>Dismiss</button></p>
+        <p role="alert">{backlog ? "Card unavailable in this backlog." : "Card unavailable on this board."} <button className="text-button" onClick={() => open(null)}>Dismiss</button></p>
       )}
-      {!editor && error && <p role="alert">{error}</p>}
+      {!editor && !backlogCard && error && <p role="alert">{error}</p>}
+      {backlogCard && (
+        <MoveToBoard boards={board.destinations} card={backlogCard} saving={saving} error={error}
+          close={() => { setBacklogCard(null); setError(""); }}
+          move={async (columnId) => {
+            if (await save({ ...backlogCard, column_id: columnId, position: null })) setBacklogCard(null);
+          }} />
+      )}
       <CardFilters shortcuts={(search) => (
         <BoardShortcuts board={board} cards={cards} completion={completion} search={search}
           editor={editor} controls={controls} busy={saving || !!moving || !!drop || !!warning} open={open} save={save} />
@@ -316,20 +381,24 @@ export default function Cards({ board, view, route, accountId }) {
       ) : view === "calendar" ? (
         <Calendar cards={visible} board={board} open={open} saving={saving} save={save} />
       ) : (
-        <ol aria-label={scrum ? "Sprint work" : "Board columns"} className={scrum ? "scrum" : "kanban"} ref={list}>
+        <ol aria-label={backlog ? "Backlog cards" : scrum ? "Sprint work" : "Board columns"} className={scrum ? "scrum" : "kanban"} ref={list}>
           {board.columns.map((column) => (
-            <li key={column.id} className={scrum ? "surface scrum-group" : "kanban-column"} data-column={column.id}>
+            <li key={column.id ?? "backlog"} className={scrum ? "surface scrum-group" : "kanban-column"} data-column={column.id ?? "backlog"}>
               <div className="kanban-column-header">
                 <h3>{column.name}{scrum && ` · ${groups.get(column.id).length}`}</h3>
                 {column.is_workflow_start && <span>Workflow start</span>}
                 {column.is_completion && <span>Completion</span>}
               </div>
+              {backlog && loaded && !warning && !visible.length && (
+                <p className="muted py-4">{cards.length ? "No matching cards." : "No backlog cards yet."}</p>
+              )}
               {groups.get(column.id).map((card) => (
                 <div key={card.id} data-card={card.id} className="task-card"
                   data-state={cardState(card, completion, today)}
                   data-before={drop?.before === String(card.id)} data-moving={drop?.id === card.id}>
                   <button className="min-w-0 grow p-3 text-left" disabled={saving} onClick={() => open(card)}>
                     <span className="min-w-0 grow">
+                      {backlog && <span className="muted mr-3 tabular-nums" aria-label={`Rank ${card.position + 1}`}>{card.position + 1}.</span>}
                       <span className="card-id mr-2">#{card.id}</span>
                       <strong>{card.title}</strong>
                     </span>
@@ -340,10 +409,19 @@ export default function Cards({ board, view, route, accountId }) {
                       </time>
                     )}
                   </button>
+                  {backlog && <div className="flex flex-wrap items-center gap-2 px-2 max-sm:order-last max-sm:basis-full">
+                    <button className="button button-compact aria-pressed:text-[var(--accent)]" disabled={saving} aria-pressed={card.ready}
+                      aria-label={`Ready: ${card.title}`} onClick={() => save({ ...card, ready: !card.ready })}>
+                      {card.ready ? "✓ Ready" : "Mark ready"}
+                    </button>
+                    {board.destinations.length > 0 && <button className="text-button p-2" disabled={saving}
+                      aria-haspopup="dialog" onClick={() => showMove(card)}>Move to board</button>}
+                  </div>}
                   <button className="drag-handle" aria-label={`Move ${card.title}`} disabled={saving}
-                    title="Drag to reorder or click to change column"
-                    aria-expanded={moving === card.id}
-                    onClick={(event) => { if (!event.detail) setMoving(card.id); }}
+                    title={backlog ? "Drag to reorder or click to move to a board" : "Drag to reorder or click to change column"}
+                    aria-haspopup={backlog ? "dialog" : undefined}
+                    aria-expanded={backlog ? backlogCard?.id === card.id : moving === card.id}
+                    onClick={(event) => { if (!event.detail) showMove(card); }}
                     onPointerDown={(event) => {
                       if (event.button !== 0 || !event.isPrimary) return;
                       origin.current = { x: event.clientX, y: event.clientY };
@@ -353,25 +431,23 @@ export default function Cards({ board, view, route, accountId }) {
                     onLostPointerCapture={() => setDrop(null)}
                     onPointerUp={(event) => {
                       if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                      if (origin.current) setMoving(card.id);
+                      if (origin.current) showMove(card);
                       else if (!drop) return;
                       else if (drop.column_id !== card.column_id || drop.position !== card.position) {
                         save({ ...card, column_id: drop.column_id, position: drop.position });
                       }
                       setDrop(null);
                     }}>⠿</button>
-                  {moving === card.id && (
+                  {!backlog && moving === card.id && (
                     <label className="basis-full px-3 pb-3 text-sm">Move to
-                      <select autoFocus className="field mt-1 w-full" value={column.id}
+                      <select autoFocus className="field mt-1 w-full" value={column.id ?? ""}
                         onBlur={() => setMoving(null)}
                         onKeyDown={(event) => { if (event.key === "Escape") setMoving(null); }}
                         onChange={(event) => {
                           setMoving(null);
-                          save({ ...card, column_id: Number(event.target.value), position: null });
+                          save({ ...card, column_id: event.target.value ? Number(event.target.value) : null, position: null });
                         }}>
-                        {board.columns.map((target) => (
-                          <option key={target.id} value={target.id}>{target.name}</option>
-                        ))}
+                        <Destinations board={board} />
                       </select>
                     </label>
                   )}
@@ -379,7 +455,7 @@ export default function Cards({ board, view, route, accountId }) {
               ))}
               <button className="text-button mt-3 w-full py-2" disabled={saving}
                 data-before={drop?.column_id === column.id && !drop.before}
-                onClick={() => open({ column_id: column.id })}>+ Add card</button>
+                onClick={() => open({ column_id: column.id })}>{backlog ? "+ Add to backlog" : "+ Add card"}</button>
             </li>
           ))}
         </ol>

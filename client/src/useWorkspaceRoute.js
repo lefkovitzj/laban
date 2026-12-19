@@ -7,12 +7,14 @@ const views = new Set(Object.keys(boardViews).filter((id) => id !== "kanban"));
 
 function readRoute() {
   const match = location.pathname.match(/^\/projects\/(\d+)(?:\/boards\/(\d+)(?:\/cards\/(\d+)|\/(settings))?)?\/?$/);
+  const backlog = location.pathname.match(/^\/projects\/(\d+)\/backlog(?:\/cards\/(\d+))?\/?$/);
   const view = new URLSearchParams(location.search).get("view");
   return {
-    projectId: match ? Number(match[1]) : null,
+    backlog: !!backlog,
+    projectId: backlog ? Number(backlog[1]) : match ? Number(match[1]) : null,
     boardId: match?.[2] ? Number(match[2]) : null,
     settings: Boolean(match?.[4]),
-    cardId: match?.[3] ? Number(match[3]) : null,
+    cardId: backlog?.[2] ? Number(backlog[2]) : match?.[3] ? Number(match[3]) : null,
     view: views.has(view) ? view : null,
     path: location.pathname + location.search,
   };
@@ -20,7 +22,8 @@ function readRoute() {
 
 export function workspacePath(projectId, boardId, cardId, view) {
   let path = `/projects/${projectId}`;
-  if (boardId) path += `/boards/${boardId}`;
+  if (view === "backlog") path += "/backlog";
+  else if (boardId) path += `/boards/${boardId}`;
   if (cardId) path += `/cards/${cardId}`;
   if (views.has(view)) path += `?view=${view}`;
   return path;

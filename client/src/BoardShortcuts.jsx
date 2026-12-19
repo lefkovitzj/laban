@@ -70,9 +70,15 @@ export default function BoardShortcuts({ board, cards, completion, editor, contr
       if (board.read_only || event.repeat) return;
       if (Object.hasOwn(edits, key) || key === "Delete") {
         event.preventDefault();
-        const field = key === "Delete" ? "delete" : edits[key][0];
+        const field = key === "Delete" ? "delete" : board.backlog && key === "s" ? "move" : edits[key][0];
         if (editor) controls.current.focusField(field);
         else open(card, field);
+        return;
+      }
+      if (board.backlog) return;
+      if (key === "b") {
+        event.preventDefault();
+        save({ ...card, column_id: null, position: null });
         return;
       }
       if (!["ArrowLeft", "ArrowRight", "x"].includes(key)) return;
@@ -97,8 +103,9 @@ export default function BoardShortcuts({ board, cards, completion, editor, contr
   const rows = [
     ["?", "Show shortcuts"], ["/", "Search cards"], ["↑ / ↓", "Previous or next card"],
     ...board.read_only ? [] : [
-      ["N", "New card"], ["← / →", "Move to adjacent column"],
-      ...Object.entries(edits).map(([key, [, label]]) => [key.toUpperCase(), label]),
+      ["N", "New card"],
+      ...(board.backlog ? [] : [["← / →", "Move to adjacent column"], ["B", "Move to backlog"]]),
+      ...Object.entries(edits).map(([key, [, label]]) => [key.toUpperCase(), board.backlog && key === "s" ? "Move to board" : label]),
       ...(completion ? [["X", "Mark complete"]] : []),
       ["Delete", "Review deletion"], ["Ctrl/⌘ + Enter", "Save edits"],
     ],
