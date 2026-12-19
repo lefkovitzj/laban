@@ -167,3 +167,44 @@ test("saves a project theme and background, with independent board overrides", a
   fireEvent.click(screen.getByText("Use project background"));
   expect(document.querySelector(".appearance-preview").style.getPropertyValue("--background-image")).toContain(key);
 });
+
+test("owners must keep Kanban or Scrum enabled across a project", async () => {
+  const fetchApi = vi.fn(async (path, options) => {
+    if (path === "/api/projects") return Response.json([ownedProject]);
+    if (path === "/api/projects/23/views") return Response.json({ ...ownedProject, ...JSON.parse(options.body) });
+    if (path === "/api/projects/23/boards") return Response.json([
+      { id: 31, project_id: 23, name: "First", columns: [] },
+      { id: 32, project_id: 23, name: "Second", columns: [] },
+    ]);
+    return Response.json([]);
+  });
+  vi.stubGlobal("fetch", fetchApi);
+  render(<Projects accountId={owner.id} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Project settings" }));
+  const settings = within(screen.getByRole("form", { name: "Board views" }));
+  expect(settings.getAllByRole("checkbox", { checked: true })).toHaveLength(5);
+  const kanban = settings.getByLabelText("Kanban");
+  const scrum = settings.getByLabelText("Scrum");
+  fireEvent.click(scrum);
+  expect(kanban.disabled).toBe(true);
+  fireEvent.click(scrum);
+  expect(kanban.disabled).toBe(false);
+  fireEvent.click(kanban);
+  expect(scrum.disabled).toBe(true);
+  fireEvent.click(kanban);
+  const hidden = ["Kanban", "Calendar", "Timeline", "Stats"];
+  for (const label of hidden) fireEvent.click(settings.getByLabelText(label));
+  expect(settings.getByLabelText("Scrum").disabled).toBe(true);
+  fireEvent.click(settings.getByText("Save board views"));
+  await settings.findByText("Board views saved");
+  expect(fetchApi).toHaveBeenCalledWith("/api/projects/23/views", expect.objectContaining({
+    method: "PUT", body: JSON.stringify({ enabled_views: ["scrum"] }),
+  }));
+  fireEvent.click(screen.getByText("Back to board"));
+  for (const name of ["First", "Second"]) {
+    fireEvent.click(await screen.findByRole("button", { name }));
+    expect(screen.getByText("Scrum").getAttribute("aria-current")).toBe("page");
+    expect(location.search).toBe("?view=scrum");
+    for (const label of hidden) expect(screen.queryByRole("button", { name: label })).toBeNull();
+  }
+});

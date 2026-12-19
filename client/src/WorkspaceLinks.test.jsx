@@ -20,9 +20,9 @@ afterEach(() => {
   delete HTMLDialogElement.prototype.close;
 });
 
-function mount(path, role = "member") {
+function mount(path, role = "member", enabled_views) {
   history.replaceState(null, "", path);
-  const projects = [{ id: 23, name: "Home" }, { id: 24, name: "Work", role }];
+  const projects = [{ id: 23, name: "Home" }, { id: 24, name: "Work", role, enabled_views }];
   const columns = [{ id: 1, name: "Doing" }];
   const boards = [{ id: 31, project_id: 24, name: "First", columns },
     { id: 32, project_id: 24, name: "Release", columns }];
@@ -132,4 +132,14 @@ test("a member following a settings link lands on the requested board without co
   expect(location.pathname).toBe(boardPath);
   expect(screen.queryByText("Board settings")).toBeNull();
   expect(screen.queryByLabelText("Board name")).toBeNull();
+});
+
+test("hidden view links preserve the requested card and switch to an enabled view", async () => {
+  mount(cardPath + "?view=calendar", "member", ["scrum", "stats"]);
+  await screen.findByRole("dialog", { name: "Edit card" });
+  expect(screen.getByLabelText("Title").value).toBe("Review");
+  expect(location.pathname + location.search).toBe(cardPath + "?view=scrum");
+  expect(screen.queryByRole("button", { name: "Calendar" })).toBeNull();
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(location.pathname + location.search).toBe(boardPath + "?view=scrum");
 });

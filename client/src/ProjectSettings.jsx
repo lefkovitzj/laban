@@ -1,8 +1,68 @@
 import { useEffect, useState } from "react";
 
+import { boardViews, enabledViews } from "./boardViews.js";
 import { ProjectAppearance } from "./Appearance.jsx";
 import ProjectInvitations from "./ProjectInvitations.jsx";
 import { api } from "./api.js";
+
+function BoardViewSettings({ project, onProjectUpdated }) {
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const current = enabledViews(project);
+  const selected = draft ?? current;
+  const hasKanban = selected.includes("kanban");
+  const hasScrum = selected.includes("scrum");
+  const changed = selected.length !== current.length || selected.some((id) => !current.includes(id));
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!changed || saving || (!hasKanban && !hasScrum)) return;
+    setSaving(true);
+    setError("");
+    try {
+      const updated = await api(`/projects/${project.id}/views`, {
+        method: "PUT", data: { enabled_views: selected },
+      });
+      onProjectUpdated(updated);
+      setDraft(null);
+      setSaved(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="surface" aria-label="Board views" onSubmit={submit}>
+      <fieldset disabled={saving} className="grid gap-3">
+        <legend className="text-xl font-semibold mb-2">Board views</legend>
+        <p className="muted">Choose which views appear on every board in this project. Keep Kanban or Scrum enabled, or use both.</p>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          {Object.entries(boardViews).map(([id, label]) => (
+            <label key={id} className="flex items-center gap-2 py-1">
+              <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={selected.includes(id)}
+                disabled={(id === "kanban" && !hasScrum) || (id === "scrum" && !hasKanban)}
+                onChange={(event) => {
+                  setDraft(event.target.checked ? [...selected, id] : selected.filter((item) => item !== id));
+                  setSaved(false);
+                  setError("");
+                }} />
+              {label}
+            </label>
+          ))}
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <div className="flex items-center gap-3">
+          <button className="button" disabled={!changed}>Save board views</button>
+          {saved && <span role="status">Board views saved</span>}
+        </div>
+      </fieldset>
+    </form>
+  );
+}
 
 function MemberAccess({ member, lastOwner, pending, onRoleChange, onRemove }) {
   const [role, setRole] = useState(member.role);
@@ -123,6 +183,7 @@ export default function ProjectSettings({
           </button>
         </form>
       </section>
+      <BoardViewSettings project={project} onProjectUpdated={onProjectUpdated} />
       <ProjectAppearance project={project} onProjectUpdated={onProjectUpdated} />
       <section className="surface" aria-labelledby="project-access-title">
         <h3 id="project-access-title" className="text-xl font-semibold">Project access</h3>

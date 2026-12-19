@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const views = new Set(["scrum", "calendar", "timeline", "stats"]);
+import { boardViews } from "./boardViews.js";
+
+// Kanban uses the board URL without a view query.
+const views = new Set(Object.keys(boardViews).filter((id) => id !== "kanban"));
 
 function readRoute() {
   const match = location.pathname.match(/^\/projects\/(\d+)(?:\/boards\/(\d+)(?:\/cards\/(\d+)|\/(settings))?)?\/?$/);

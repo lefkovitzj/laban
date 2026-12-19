@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { appearanceProps } from "./Appearance.jsx";
 import Cards, { Activity } from "./Cards.jsx";
+import { boardViews, enabledViews } from "./boardViews.js";
 import BoardForm from "./BoardForm.jsx";
 import { boardSettingsPath, workspacePath } from "./useWorkspaceRoute.js";
 import { api } from "./api.js";
@@ -108,6 +109,18 @@ export default function Boards({ project, workspace, accountId }) {
   const projectName = project.name;
   const { boards, board, route, missingBoard, openBoard, loadError, panel, setPanel, saving, saveBoard, leaveSettings, reload } = workspace;
   const owner = project.role === "owner";
+  const views = enabledViews(project);
+  const requested = panel ?? "kanban";
+  const viewingBoard = Object.hasOwn(boardViews, requested);
+  const active = views.includes(requested) ? requested : views[0];
+
+  useEffect(() => {
+    if (!board || !viewingBoard || active === requested) return;
+    const view = active === "kanban" ? null : active;
+    setPanel(view);
+    route?.navigate(workspacePath(project.id, board.id, route.cardId, view), true);
+  }, [board, viewingBoard, active, requested, route, project.id, setPanel]);
+
   const creating = owner && panel === "create";
 
   useEffect(() => {
@@ -153,16 +166,10 @@ export default function Boards({ project, workspace, accountId }) {
       ) : board && (
         <>
           <nav className="workspace-tabs" aria-label="Board views">
-            <button aria-current={panel === null ? "page" : undefined} disabled={saving}
-              onClick={() => openBoard(board.id)}>Kanban</button>
-            <button aria-current={panel === "scrum" ? "page" : undefined} disabled={saving}
-              onClick={() => openBoard(board.id, "scrum")}>Scrum</button>
-            <button aria-current={panel === "calendar" ? "page" : undefined} disabled={saving}
-              onClick={() => openBoard(board.id, "calendar")}>Calendar</button>
-            <button aria-current={panel === "timeline" ? "page" : undefined} disabled={saving}
-              onClick={() => openBoard(board.id, "timeline")}>Timeline</button>
-            <button aria-current={panel === "stats" ? "page" : undefined} disabled={saving}
-              onClick={() => openBoard(board.id, "stats")}>Stats</button>
+            {views.map((id) => (
+              <button key={id} aria-current={viewingBoard && active === id ? "page" : undefined} disabled={saving}
+                onClick={() => openBoard(board.id, id === "kanban" ? null : id)}>{boardViews[id]}</button>
+            ))}
             <button aria-current={panel === "activity" ? "page" : undefined}
               onClick={() => openPanel("activity")}>Project activity</button>
             {owner && (
@@ -178,7 +185,7 @@ export default function Boards({ project, workspace, accountId }) {
           ) : panel === "activity" ? (
             <Activity board={board} />
           ) : (
-            <Cards accountId={accountId} key={board.id} route={route} board={board} view={panel} />
+            <Cards accountId={accountId} key={board.id} route={route} board={board} view={active} />
           )}
         </>
       )}
