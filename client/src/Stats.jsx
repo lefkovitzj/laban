@@ -104,7 +104,7 @@ function Flow({ cards, revision, board, today, open, saving }) {
         <ol>
           {aging.map(({ card, days }) => (
             <li key={card.id}>
-              <button className="aging-row" disabled={saving} onClick={() => open(card)}>
+              <button data-card={card.id} className="aging-row" disabled={saving} onClick={() => open(card)}>
                 <span><span className="card-id">#{card.id}</span> {card.title}</span>
                 <span className="muted">{board.columns[columns.get(card.column_id)]?.name}</span>
                 <strong>{days == null ? "Start unknown" : duration(days)}</strong>

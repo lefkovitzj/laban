@@ -8,7 +8,7 @@ export function tagStyle(color) {
   return { backgroundColor: color, color: light > .18 ? "#101410" : "#fff" };
 }
 
-function CardDialog({ title, close, busy, children }) {
+export function CardDialog({ title, close, busy, children }) {
   const ref = useRef(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -90,7 +90,7 @@ function Tags({ initial, catalog, changed, saveTag, busy }) {
             </span>
           );
         })}
-        <button type="button" className="user-chip" aria-label="Add tags" aria-haspopup="dialog" aria-expanded={expanded}
+        <button type="button" className="user-chip" name="tags" aria-label="Add tags" aria-haspopup="dialog" aria-expanded={expanded}
           onClick={() => setExpanded(true)}>Add +</button>
       </div>
       {expanded && (
@@ -170,7 +170,7 @@ function Assignees({ members, initial, changed }) {
             </span>
           );
         })}
-        <button type="button" className="user-chip" aria-label="Add assignees" aria-haspopup="dialog" aria-expanded={expanded}
+        <button type="button" className="user-chip" name="assignees" aria-label="Add assignees" aria-haspopup="dialog" aria-expanded={expanded}
           onClick={() => setExpanded(true)}>Add +</button>
       </div>
       {expanded && (
@@ -212,7 +212,7 @@ function CardSearch({ label, name, initial, options, navigate, changed }) {
   }
 
   function handleKey(event) {
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       if (active) add(active.id);
     } else if (event.key === "Escape" && query) {

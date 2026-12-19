@@ -66,7 +66,7 @@ export function filterCards(cards, filter, names, board, today) {
   });
 }
 
-export default function CardFilters({ filter, setFilter, count, total, members, accountId, board, tags, today }) {
+export default function CardFilters({ filter, setFilter, count, total, members, accountId, board, tags, today, shortcuts }) {
   const [expanded, setExpanded] = useState(false);
   const root = useRef(null);
   const trigger = useRef(null);
@@ -112,6 +112,10 @@ export default function CardFilters({ filter, setFilter, count, total, members, 
   return (
     <div className="filter-tools" ref={root}>
       <span className="muted text-sm" aria-live="polite">{matches}</span>
+      {shortcuts?.(() => {
+        setExpanded(true);
+        root.current.querySelector('input[type="search"]')?.focus();
+      })}
       {active && <button className="text-button" onClick={() => setFilter(emptyFilters)}>Clear filters</button>}
       <button className="button button-compact" ref={trigger} aria-expanded={expanded}
         aria-controls={expanded ? "card-filter-panel" : undefined} onClick={() => setExpanded(!expanded)}>

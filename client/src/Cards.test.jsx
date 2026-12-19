@@ -20,7 +20,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
 
-function mount(items, tags = []) {
+function mount(items, tags = [], currentBoard = board) {
   const tagPath = "/api/projects/23/boards/31/tags";
   const fetchApi = vi.fn(async (url, { method, body }) => {
     if (url === tagPath && method === "GET") return Response.json(tags);
@@ -41,7 +41,7 @@ function mount(items, tags = []) {
     return method === "DELETE" ? new Response(null, { status: 204 }) : Response.json(items[0]);
   });
   vi.stubGlobal("fetch", fetchApi);
-  render(<Cards board={board} />);
+  render(<Cards board={currentBoard} />);
   return fetchApi;
 }
 
@@ -393,4 +393,152 @@ test("a filtered drag uses the underlying column order and omits read-only activ
   } finally {
     delete document.elementFromPoint;
   }
+});
+
+test("opens shortcut help and search without intercepting typing or browser commands", async () => {
+  mount([card]);
+  await screen.findByText("Review");
+  fireEvent.keyDown(document, { key: "?", shiftKey: true });
+  const guide = screen.getByRole("dialog", { name: "Board shortcuts" });
+  fireEvent.keyDown(guide, { key: "n" });
+  expect(screen.queryByLabelText("Title")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  fireEvent.keyDown(document, { key: "/" });
+  const search = screen.getByRole("searchbox");
+  expect(document.activeElement).toBe(search);
+  fireEvent.keyDown(search, { key: "n" });
+  fireEvent.keyDown(search, { key: "Escape" });
+  fireEvent.keyDown(document, { key: "n", metaKey: true });
+  fireEvent.keyDown(document, { key: "n", isComposing: true });
+  expect(screen.queryByLabelText("Title")).toBeNull();
+  fireEvent.keyDown(document, { key: "n" });
+  expect(document.activeElement).toBe(screen.getByLabelText("Title"));
+  fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test.each([
+  ["e", "title"], ["d", "description"], ["c", "comment"],
+  ["s", "column_id"], ["g", "start_date"], ["u", "due_date"],
+])("%s focuses the requested card field", async (key, name) => {
+  mount([card]);
+  const button = (await screen.findByText("Review")).closest("button");
+  button.focus();
+  fireEvent.keyDown(button, { key });
+  expect(document.activeElement.name).toBe(name);
+});
+
+test.each([["a", "Assignees"], ["t", "Tags"]])("%s opens the picker without saving the editor", async (key, name) => {
+  const fetchApi = mount([card]);
+  const button = (await screen.findByText("Review")).closest("button");
+  button.focus();
+  fireEvent.keyDown(button, { key });
+  const picker = screen.getByRole("dialog", { name });
+  fireEvent.keyDown(picker, { key: "Enter", ctrlKey: true });
+  expect(fetchApi.mock.calls.every(([, options]) => options.method === "GET")).toBe(true);
+});
+
+test("navigates a column, moves with focus, and completes in the configured column", async () => {
+  const fetchApi = mount([card, { ...card, id: 2, title: "Next" }], [], {
+    ...board, columns: [{ ...board.columns[0], is_completion: true }, board.columns[1]],
+  });
+  const first = (await screen.findByText("Review")).closest("button");
+  first.focus();
+  fireEvent.keyDown(first, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(screen.getByText("Next").closest("button"));
+  fireEvent.keyDown(document.activeElement, { key: "ArrowUp" });
+  expect(document.activeElement).toBe(first);
+  fireEvent.keyDown(first, { key: "ArrowLeft" });
+  expect(fetchApi.mock.calls.every(([, options]) => options.method === "GET")).toBe(true);
+  fireEvent.keyDown(first, { key: "ArrowRight" });
+  await waitFor(() => expect(document.activeElement.closest("[data-column]")?.dataset.column).toBe("42"));
+  fireEvent.keyDown(document.activeElement, { key: "x" });
+  await waitFor(() => expect(document.activeElement.closest("[data-column]")?.dataset.column).toBe("41"));
+  expect(fetchApi.mock.calls.filter(([, options]) => options.method === "PUT")).toHaveLength(2);
+});
+
+test("Delete requires confirmation and a comment can be saved with Command Enter", async () => {
+  const fetchApi = mount([card]);
+  const button = (await screen.findByText("Review")).closest("button");
+  button.focus();
+  fireEvent.keyDown(button, { key: "Delete" });
+  expect(document.activeElement).toBe(screen.getByText("Confirm deletion"));
+  fireEvent.click(screen.getByText("Cancel"));
+  button.focus();
+  fireEvent.keyDown(button, { key: "c" });
+  const comment = screen.getByLabelText("Add comment");
+  fireEvent.change(comment, { target: { value: "Ready" } });
+  fireEvent.keyDown(comment, { key: "Enter", metaKey: true });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(fetchApi.mock.calls.some(([, options]) => options.method === "DELETE")).toBe(false);
+  expect(JSON.parse(fetchApi.mock.calls.find(([, options]) => options.method === "PUT")[1].body).comment).toBe("Ready");
+});
+
+test("read-only board shortcuts leave cards unchanged", async () => {
+  const fetchApi = mount([card], [], { ...board, read_only: true });
+  const button = (await screen.findByText("Review")).closest("button");
+  button.focus();
+  for (const key of ["n", "e", "Delete", "ArrowRight"]) fireEvent.keyDown(button, { key });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(fetchApi.mock.calls.every(([, options]) => options.method === "GET")).toBe(true);
+});
+
+test("uses the hovered card unless another card has keyboard focus", async () => {
+  mount([card, { ...card, id: 2, title: "Next" }]);
+  const first = (await screen.findByText("Review")).closest("button");
+  // jsdom does not update :hover for synthetic pointer events.
+  const query = document.querySelector.bind(document);
+  vi.spyOn(document, "querySelector").mockImplementation((selector) =>
+    selector === "[data-card]:hover" ? first.closest("[data-card]") : query(selector));
+  fireEvent.keyDown(document, { key: "e" });
+  expect(screen.getByLabelText("Title").value).toBe("Review");
+  fireEvent.click(screen.getByText("Cancel"));
+  const next = screen.getByText("Next").closest("button");
+  next.focus();
+  fireEvent.keyDown(next, { key: "e" });
+  expect(screen.getByLabelText("Title").value).toBe("Next");
+});
+
+test("an open card accepts shortcuts until a field is focused or edits are pending", async () => {
+  const fetchApi = mount([card]);
+  fireEvent.click(await screen.findByText("Review"));
+  fireEvent.keyDown(document.activeElement, { key: "d" });
+  const description = screen.getByLabelText("Description");
+  expect(document.activeElement).toBe(description);
+  fireEvent.keyDown(description, { key: "Delete" });
+  expect(screen.queryByText("Confirm deletion")).toBeNull();
+  fireEvent.change(description, { target: { value: "Draft" } });
+  const history = screen.getByText("History");
+  history.focus();
+  for (const key of ["n", "/", "ArrowRight", "Delete", "e"]) fireEvent.keyDown(history, { key });
+  expect(document.activeElement).toBe(history);
+  expect(screen.getByLabelText("Description").value).toBe("Draft");
+  expect(fetchApi.mock.calls.every(([, options]) => options.method === "GET")).toBe(true);
+});
+
+test("navigates between open cards and keeps the moved card open", async () => {
+  const fetchApi = mount([{ ...card, id: 2, title: "First" }, card]);
+  fireEvent.click(await screen.findByText("First"));
+  fireEvent.keyDown(document.activeElement, { key: "ArrowDown" });
+  expect(screen.getByLabelText("Title").value).toBe("Review");
+  fireEvent.keyDown(document.activeElement, { key: "ArrowRight" });
+  await waitFor(() => expect(screen.getByLabelText("Status").value).toBe("42"));
+  expect(fetchApi).toHaveBeenCalledWith(path + "/1", expect.objectContaining({ method: "PUT" }));
+  fireEvent.keyDown(document.activeElement, { key: "Delete" });
+  expect(document.activeElement).toBe(screen.getByText("Confirm deletion"));
+});
+
+test("opens help and pickers from a card and suspends shortcuts inside them", async () => {
+  mount([card]);
+  fireEvent.click(await screen.findByText("Review"));
+  for (const [key, name] of [["?", "Board shortcuts"], ["a", "Assignees"]]) {
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Edit card" }), { key });
+    const picker = screen.getByRole("dialog", { name });
+    fireEvent.keyDown(picker, { key: "n" });
+    expect(screen.getByLabelText("Title").value).toBe("Review");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  }
+  fireEvent.keyDown(screen.getByText("History"), { key: "/" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("searchbox"));
 });

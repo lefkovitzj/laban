@@ -77,7 +77,7 @@ export default function Calendar({ cards, board, open, saving, save }) {
         {byDate.get(key)?.map((card) => {
           const state = cardState(card, completion, today);
           return (
-            <button key={card.id} className="calendar-card" disabled={saving}
+            <button key={card.id} data-card={card.id} className="calendar-card" disabled={saving}
               data-state={state} data-dragging={preview?.card.id === card.id}
               onPointerDown={(event) => startDrag(event, card)} onPointerMove={drag}
               onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}

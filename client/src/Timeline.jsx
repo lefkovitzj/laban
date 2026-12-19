@@ -63,7 +63,7 @@ export default function Timeline({ board, cards, today, open, saving }) {
             const state = cardState(card, completion, today);
             const status = columns.get(card.column_id)?.name;
             return (
-              <button key={card.id} className="timeline-row" disabled={saving} data-state={state}
+              <button key={card.id} data-card={card.id} className="timeline-row" disabled={saving} data-state={state}
                 onClick={() => open(card)} title={`${card.title} · ${status} · ${range}`}>
                 <span className="timeline-label">
                   <span><span className="card-id">#{card.id}</span> <strong>{card.title}</strong></span>

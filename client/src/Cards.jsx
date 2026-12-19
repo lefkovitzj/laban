@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 
 import { Blockers, CardSummary, Collaboration, Discussion, collaborationData } from "./Collaboration.jsx";
 import { cardState, useToday } from "./cardDates.js";
 import CardFilters, { emptyFilters, filterCards } from "./CardFilters.jsx";
+import BoardShortcuts from "./BoardShortcuts.jsx";
 import Calendar from "./Calendar.jsx";
 import Stats from "./Stats.jsx";
 import useList from "./useList.jsx";
@@ -53,18 +54,33 @@ export function Activity({ board, cardId }) {
   );
 }
 
-function Editor({ beforeLeave, board, card, cards, members, tagPicker, complete, open, save, close, saving, error }) {
+function Editor({ controls, initialField, beforeLeave, board, card, cards, members, tagPicker, complete, open, save, close, saving, error }) {
   const dirty = useRef(false);
   const dialog = useRef(null);
   const cardForm = useRef(null);
   const [history, setHistory] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState(initialField === "delete");
   const current = cards.find((item) => item.id === card.id);
-  useEffect(() => {
+  function focusField(name) {
+    if (name === "delete") setConfirm(true);
+    const field = cardForm.current.elements.namedItem(name);
+    field?.focus();
+    if (name === "tags" || name === "assignees") field.click();
+  }
+
+  useImperativeHandle(controls, () => ({
+    canUseShortcuts: () => card.id && !dirty.current && !confirm && !saving &&
+      dialog.current.open && document.querySelectorAll("dialog[open]").length === 1,
+    focusField,
+  }));
+
+  useLayoutEffect(() => {
     const element = dialog.current;
     element.showModal();
+    if (initialField || !card.id) focusField(initialField || "title");
+    else cardForm.current.focus();
     return () => element.close();
-  }, []);
+  }, [initialField, card.id]);
 
   function navigate(item) {
     if (!dirty.current) open(item);
@@ -94,6 +110,12 @@ function Editor({ beforeLeave, board, card, cards, members, tagPicker, complete,
 
   return (
     <dialog ref={dialog} className="surface card-editor" aria-label={card.id ? "Edit card" : "New card"}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.defaultPrevented ||
+            event.nativeEvent.isComposing || event.target.closest("dialog") !== dialog.current) return;
+        event.preventDefault();
+        if (!saving && !event.repeat) cardForm.current.requestSubmit();
+      }}
       onClick={(event) => {
         if (event.target !== event.currentTarget || saving) return;
         const rect = event.currentTarget.getBoundingClientRect();
@@ -104,7 +126,7 @@ function Editor({ beforeLeave, board, card, cards, members, tagPicker, complete,
         }
       }}
       onCancel={(event) => { event.preventDefault(); if (!saving) close(); }}>
-      <form ref={cardForm} onSubmit={(event) => { event.preventDefault(); saveDraft(); }} onChange={(event) => {
+      <form ref={cardForm} tabIndex={-1} className="outline-none" onSubmit={(event) => { event.preventDefault(); saveDraft(); }} onChange={(event) => {
         if (event.target.name) dirty.current = true;
       }}>
         <fieldset disabled={saving} className="min-w-0">
@@ -114,7 +136,7 @@ function Editor({ beforeLeave, board, card, cards, members, tagPicker, complete,
                 <label htmlFor="card-title">Title</label>
                 <div className="flex items-center gap-3">
                   {card.id && <span className="card-id">#{card.id}</span>}
-                  <input id="card-title" autoFocus className="field text-lg font-semibold" name="title"
+                  <input id="card-title" className="field text-lg font-semibold" name="title"
                     required maxLength={200} defaultValue={card.title} />
                 </div>
               </div>
@@ -151,7 +173,7 @@ function Editor({ beforeLeave, board, card, cards, members, tagPicker, complete,
           <footer className="card-actions">
             {error && <p role="alert">{error}</p>}
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {card.id && <button className="mr-auto text-[var(--danger)]" type="button"
+              {card.id && <button name="delete" className="mr-auto text-[var(--danger)]" type="button"
                 onClick={() => confirm ? save(card, true) : setConfirm(true)}>
                 {confirm ? "Confirm deletion" : "Delete card"}
               </button>}
@@ -176,6 +198,8 @@ export default function Cards({ board, view, route, accountId }) {
   const today = useToday();
   const completion = board.columns.find((column) => column.is_completion)?.id;
   const complete = (item) => item.column_id === completion;
+  const controls = useRef(null);
+  const [initialField, setInitialField] = useState(null);
   const [editor, setEditor] = useState(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -195,7 +219,8 @@ export default function Cards({ board, view, route, accountId }) {
     if (linkedCard) setEditor((current) => current ?? linkedCard);
   }, [linkedCard]);
 
-  function open(card) {
+  function open(card, field = null) {
+    setInitialField(field);
     if (route && (card?.id || linkedId != null)) {
       route.navigate(workspacePath(board.project_id, board.id, card?.id, view), !card?.id);
     }
@@ -224,10 +249,14 @@ export default function Cards({ board, view, route, accountId }) {
     setSaving(true);
     setError("");
     try {
+      let updated;
       if (deleting) await api(`${path}/${id}?version=${data.version}`, { method: "DELETE" });
-      else if (id) await api(`${path}/${id}`, { method: "PUT", data });
+      else if (id) updated = await api(`${path}/${id}`, { method: "PUT", data });
       else await api(path, { method: "POST", data });
-      if (!restoring) open(destination);
+      if (updated && destination?.id === id) {
+        setInitialField(null);
+        setEditor(updated);
+      } else if (!restoring) open(destination);
       reload();
       return true;
     } catch (err) {
@@ -275,7 +304,10 @@ export default function Cards({ board, view, route, accountId }) {
         <p role="alert">Card unavailable on this board. <button className="text-button" onClick={() => open(null)}>Dismiss</button></p>
       )}
       {!editor && error && <p role="alert">{error}</p>}
-      <CardFilters filter={filter} setFilter={setFilter} count={visible.length} total={cards.length}
+      <CardFilters shortcuts={(search) => (
+        <BoardShortcuts board={board} cards={cards} completion={completion} search={search}
+          editor={editor} controls={controls} busy={saving || !!moving || !!drop || !!warning} open={open} save={save} />
+      )} filter={filter} setFilter={setFilter} count={visible.length} total={cards.length}
         members={members.items} accountId={accountId} board={board} tags={catalog.items} today={today} />
       {view === "stats" ? (
         loaded && !warning && <Stats board={board} cards={visible} revision={cards} today={today} open={open} saving={saving} />
@@ -352,7 +384,7 @@ export default function Cards({ board, view, route, accountId }) {
           ))}
         </ol>
       )}
-      {editor && <Editor beforeLeave={route?.beforeLeave} tagPicker={{ catalog, saveTag, busy: tagBusy }} key={editor.id ?? "new"} members={members} complete={complete} open={open} board={board} cards={cards} card={editor} save={save} saving={saving || tagBusy}
+      {editor && <Editor controls={controls} initialField={initialField} beforeLeave={route?.beforeLeave} tagPicker={{ catalog, saveTag, busy: tagBusy }} key={`${editor.id ?? "new"}-${editor.column_id}`} members={members} complete={complete} open={open} board={board} cards={cards} card={editor} save={save} saving={saving || tagBusy}
         close={() => open(null)} error={error} />}
     </>
   );
