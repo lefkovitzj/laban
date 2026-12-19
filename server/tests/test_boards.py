@@ -6,7 +6,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 
 from main import app
-from models import AccountRecord, BoardColumnRecord, BoardRecord
+from models import (
+    AccountRecord,
+    BoardColumnRecord,
+    BoardRecord,
+    ProjectRecord,
+    ProjectRole,
+)
 from realtime import notify_board_created, notify_board_updated, socket_server
 from services import boards, projects
 
@@ -16,7 +22,7 @@ ACCOUNT = AccountRecord(id=7, email="member@example.com", display_name="Member",
 BOARDS_URL = "/api/projects/23/boards"
 
 
-def assign_board_ids(project_id, _account_id, board):
+def assign_board_ids(project_id, _account_id, board, _upload):
     board.id = 31
     board.project_id = project_id
     for column_id, column in enumerate(board.columns, start=41):
@@ -195,7 +201,7 @@ def test_board_lookup_returns_not_found_when_board_belongs_to_another_project():
 
 def test_board_creation_adds_the_board_and_columns_in_one_transaction():
     board = BoardRecord(name="Work", columns=[BoardColumnRecord(name="Queue", position=0)])
-    with patch("services.boards.sessions.begin") as begin, patch("services.boards.lock_project_for_member") as lock:
+    with patch("services.boards.sessions.begin") as begin, patch("services.boards.lock_project_for_owner") as lock:
         session = begin.return_value.__enter__.return_value
 
         assert boards.create_board(23, 7, board) is board
@@ -272,7 +278,7 @@ def test_board_events_reach_each_live_session_of_current_project_members(notify,
 def test_updating_board_settings_preserves_column_identity():
     column = BoardColumnRecord(id=41, name="Queue", position=0, is_workflow_start=False, is_completion=False)
     board = BoardRecord(id=31, project_id=23, name="Work", theme="clay", columns=[column])
-    with patch("services.boards.sessions.begin") as begin, patch("services.boards.lock_project_for_member") as lock:
+    with patch("services.boards.sessions.begin") as begin, patch("services.boards.lock_project_for_owner") as lock:
         session = begin.return_value.__enter__.return_value
         session.scalar.return_value = board
 
@@ -297,7 +303,7 @@ def test_board_settings_update_reorders_and_renames_saved_columns_atomically():
     with (
         patch("controllers.authentication.session_account", return_value=ACCOUNT),
         patch("services.boards.sessions.begin") as begin,
-        patch("services.boards.lock_project_for_member") as lock,
+        patch("services.boards.lock_project_for_owner") as lock,
         patch("controllers.boards.notify_board_updated", new_callable=AsyncMock) as notify,
     ):
         session = begin.return_value.__enter__.return_value
@@ -367,7 +373,7 @@ def test_board_update_rejects_stale_settings_or_columns_from_another_board(stale
     with (
         patch("controllers.authentication.session_account", return_value=ACCOUNT),
         patch("services.boards.sessions.begin") as begin,
-        patch("services.boards.lock_project_for_member"),
+        patch("services.boards.lock_project_for_owner"),
         patch("controllers.boards.notify_board_updated", new_callable=AsyncMock) as notify,
     ):
         session = begin.return_value.__enter__.return_value
@@ -384,3 +390,22 @@ def test_board_update_rejects_stale_settings_or_columns_from_another_board(stale
     assert column.is_workflow_start
     session.flush.assert_not_called()
     notify.assert_not_awaited()
+
+
+@pytest.mark.parametrize(("method", "suffix"), [("POST", ""), ("PUT", "/31/settings")])
+def test_members_cannot_create_boards_or_update_settings(method, suffix):
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.boards.sessions.begin") as begin,
+        patch("controllers.boards.notify_board_created") as created,
+        patch("controllers.boards.notify_board_updated") as updated,
+    ):
+        session = begin.return_value.__enter__.return_value
+        session.execute.return_value.one_or_none.return_value = (ProjectRecord(id=23), ProjectRole.MEMBER)
+        response = client.request(method, BOARDS_URL + suffix, json={"name": "Work"}, headers=HEADERS)
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Only project owners can do that."}
+    session.add.assert_not_called()
+    created.assert_not_awaited()
+    updated.assert_not_awaited()

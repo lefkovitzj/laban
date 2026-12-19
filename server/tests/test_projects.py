@@ -22,7 +22,7 @@ def test_project_creation_uses_the_authenticated_account():
 
     create.assert_called_once_with(7, "Shared work")
     assert response.status_code == 201
-    assert response.json() == {"id": 23, "name": "Shared work", "role": "owner"}
+    assert response.json() == {"id": 23, "name": "Shared work", "theme": "olive", "background_image_key": None, "role": "owner"}
     assert response.headers["cache-control"] == "no-store"
 
 
@@ -56,7 +56,7 @@ def test_project_list_includes_the_callers_role():
         response = client.get("/api/projects")
 
     list_projects.assert_called_once_with(7)
-    assert response.json() == [{"id": 23, "name": "Shared work", "role": "member"}]
+    assert response.json() == [{"id": 23, "name": "Shared work", "theme": "olive", "background_image_key": None, "role": "member"}]
 
 
 @pytest.mark.parametrize(
@@ -130,3 +130,16 @@ def test_last_owner_cannot_be_demoted_or_removed(operation):
 
     assert membership.role is ProjectRole.OWNER
     session.delete.assert_not_called()
+
+
+def test_role_changes_refresh_project_permissions_on_connected_devices():
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.projects.change_member_role") as change,
+        patch("controllers.projects.notify_project_updated") as notify,
+    ):
+        response = client.patch("/api/projects/23/members/8", json={"role": "member"}, headers=HEADERS)
+
+    assert response.status_code == 204
+    change.assert_called_once_with(23, 7, 8, ProjectRole.MEMBER)
+    notify.assert_awaited_once_with(23)

@@ -4,7 +4,8 @@ from sqlalchemy.orm import Session
 from database import sessions
 from models import BoardColumnRecord, BoardRecord, CardRecord
 
-from .projects import lock_project_for_member, require_project_access
+from .backgrounds import replace_background
+from .projects import lock_project_for_owner, require_project_access
 
 
 class BoardError(Exception):
@@ -51,9 +52,12 @@ def get_board(project_id: int, board_id: int, account_id: int) -> BoardRecord:
         return _find_board(session, project_id, board_id)
 
 
-def create_board(project_id: int, account_id: int, board: BoardRecord) -> BoardRecord:
+def create_board(project_id: int, account_id: int, board: BoardRecord, background_upload: str | None = None) -> BoardRecord:
     with sessions.begin() as session:
-        lock_project_for_member(session, project_id, account_id)
+        lock_project_for_owner(session, project_id, account_id)
+        board.background_image_key = replace_background(
+            session, project_id, None, board.background_image_key, background_upload
+        )
         board.project_id = project_id
         session.add(board)
     return board
@@ -104,11 +108,12 @@ def update_board(
     theme: str | None,
     background_image_key: str | None,
     publish_to_google_calendar: bool | None,
+    background_upload: str | None = None,
     settings_version: str | None = None,
     columns: list[BoardColumnRecord] | None = None,
 ) -> BoardRecord:
     with sessions.begin() as session:
-        lock_project_for_member(session, project_id, account_id)
+        lock_project_for_owner(session, project_id, account_id)
         board = _find_board(session, project_id, board_id)
         if (settings_version is not None or columns is not None) and board.settings_version != settings_version:
             raise BoardSettingsChangedError
@@ -116,6 +121,8 @@ def update_board(
             _update_columns(session, board, columns)
         board.name = name
         board.theme = theme
-        board.background_image_key = background_image_key
+        board.background_image_key = replace_background(
+            session, project_id, board.background_image_key, background_image_key, background_upload
+        )
         board.publish_to_google_calendar = publish_to_google_calendar
     return board

@@ -1,7 +1,7 @@
 from enum import StrEnum
 
 from sqlalchemy import BigInteger, Enum, ForeignKey, Identity, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
 
@@ -11,11 +11,28 @@ class ProjectRole(StrEnum):
     MEMBER = "member"
 
 
+class ProjectAppearance(Base):
+    __tablename__ = "project_appearance"
+
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    theme: Mapped[str] = mapped_column(String(32))
+    background_image_key: Mapped[str | None] = mapped_column(String(128))
+
+
+class BackgroundImage(Base):
+    __tablename__ = "background_images"
+
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    content: Mapped[bytes]
+
+
 class ProjectRecord(Base):
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
+    appearance: Mapped[ProjectAppearance | None] = relationship(lazy="joined")
 
 
 class ProjectMembership(Base):

@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .projects import BackgroundUpload
+
 
 class BoardSettings(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
@@ -50,7 +52,7 @@ def default_columns() -> list[BoardColumnInput]:
     ]
 
 
-class BoardCreate(BoardSettings):
+class BoardCreate(BoardSettings, BackgroundUpload):
     columns: list[BoardColumnInput] = Field(default_factory=default_columns, min_length=1)
 
     @field_validator("columns")
@@ -60,7 +62,7 @@ class BoardCreate(BoardSettings):
         return columns
 
 
-class BoardUpdate(BoardSettings):
+class BoardUpdate(BoardSettings, BackgroundUpload):
     settings_version: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     columns: list[BoardColumnUpdate] | None = Field(
         default=None,

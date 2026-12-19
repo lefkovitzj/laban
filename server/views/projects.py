@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from models import ProjectRole
@@ -9,7 +11,22 @@ class ProjectInput(BaseModel):
     name: str = Field(min_length=1, max_length=100)
 
 
-class Project(ProjectInput):
+class Appearance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    theme: Literal["olive", "slate", "clay"] = "olive"
+    background_image_key: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+
+
+class BackgroundUpload(BaseModel):
+    background_upload: str | None = Field(default=None, max_length=6_990_508)
+
+
+class AppearanceUpdate(Appearance, BackgroundUpload):
+    pass
+
+
+class Project(ProjectInput, Appearance):
     id: int
     role: ProjectRole
 

@@ -88,21 +88,28 @@ async def notify_invitations(account_ids: set[int], *, membership_changed: bool 
 
 
 async def notify_board_created(project_id: int, board_id: int) -> None:
-    await _notify_board(BOARD_CREATED, project_id, board_id)
+    await _notify_project(BOARD_CREATED, project_id, board_id)
 
 
 async def notify_board_updated(project_id: int, board_id: int) -> None:
-    await _notify_board(BOARD_UPDATED, project_id, board_id)
+    await _notify_project(BOARD_UPDATED, project_id, board_id)
 
 
-async def _notify_board(event: str, project_id: int, board_id: int) -> None:
+async def notify_project_updated(project_id: int) -> None:
+    await _notify_project("projects:updated", project_id)
+
+
+async def _notify_project(event: str, project_id: int, board_id: int | None = None) -> None:
+    payload = {"projectId": project_id}
+    if board_id is not None:
+        payload["boardId"] = board_id
     try:
         account_ids = await run_in_threadpool(project_member_ids, project_id)
         for account_id in account_ids:
             room = _account_room(account_id)
             for sid, _ in socket_server.manager.get_participants("/", room):
                 if await _is_active_account_connection(sid, account_id):
-                    await socket_server.emit(event, {"projectId": project_id, "boardId": board_id}, to=sid)
+                    await socket_server.emit(event, payload, to=sid)
     except Exception:
-        # The board is already committed. Reconnecting clients fetch the board list.
-        logger.exception("Unable to publish board event %s", event)
+        # Reconnecting clients fetch fresh projects and boards.
+        logger.exception("Unable to publish workspace event %s", event)

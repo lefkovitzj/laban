@@ -53,10 +53,10 @@ def index(project_id: ResourceId, account: CurrentAccount) -> list[Board]:
 @router.post("", status_code=201, dependencies=[Depends(require_app_request)])
 async def create(project_id: ResourceId, data: BoardCreate, account: CurrentAccount) -> Board:
     board = BoardRecord(
-        **data.model_dump(exclude={"columns"}),
+        **data.model_dump(exclude={"columns", "background_upload"}),
         columns=_column_records(data.columns),
     )
-    created = await run_in_threadpool(boards.create_board, project_id, account.id, board)
+    created = await run_in_threadpool(boards.create_board, project_id, account.id, board, data.background_upload)
     await notify_board_created(project_id, created.id)
     return Board.model_validate(created)
 
