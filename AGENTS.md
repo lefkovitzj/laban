@@ -10,6 +10,7 @@ Laban is a self-hosted task tracker for individuals, households, and small compa
 - Organize work as projects → boards → columns → cards. Support tags, blockers, related cards, assignees, comments, descriptions, due dates, and project and board themes and background images.
 - Let each project configure board frequency in days or months. At rollover, create the next board and carry over incomplete cards. With frequency unset, keep a stable board. Give each card an optional day- or month-based frequency for creating another occurrence after completion. Support sprint retrospectives and backlog refinement.
 - Only project owners can create boards or change board settings. Members can view boards and collaborate on cards.
+- Project owners can toggle Kanban, Scrum, Calendar, Timeline, and Stats across all boards in a project. All five start enabled. Kanban or Scrum must remain enabled, and both may be enabled.
 - Support multiple users at household or small-company scale. Provide desktop browser access, including macOS, and an installable mobile PWA.
 - Support offline card create, read, update, and delete on previously loaded boards. Sync automatically after reconnection. Show the syncing user a warning and a Git-style comparison of their changes and the server version when input is needed. Propagate online changes across devices.
 - Publish cards to Google Calendar per board as a one-way, read-only view for calendar subscribers.

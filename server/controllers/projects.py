@@ -5,10 +5,12 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from models import ProjectRecord, ProjectRole
+from models.projects import BoardView
 from realtime import notify_invitations, notify_project_updated
 from services import backgrounds, projects
 from views.projects import (
     AppearanceUpdate,
+    BoardViewsUpdate,
     Project,
     ProjectInput,
     ProjectMember,
@@ -46,11 +48,23 @@ async def project_error(_request: Request, error: projects.ProjectError) -> JSON
 
 def _project(project: ProjectRecord, role: ProjectRole) -> Project:
     appearance = project.appearance
+    enabled = project.board_views.enabled if project.board_views else list(BoardView)
+    # Older projects could have only calendar, timeline or stats enabled.
+    if BoardView.KANBAN not in enabled and BoardView.SCRUM not in enabled:
+        enabled = [BoardView.KANBAN, *enabled]
     return Project(
         id=project.id, name=project.name, role=role,
+        enabled_views=enabled,
         theme=appearance.theme if appearance else "olive",
         background_image_key=appearance.background_image_key if appearance else None,
     )
+
+
+@router.put("/{project_id}/views", dependencies=[Depends(require_app_request)])
+async def board_views(project_id: ResourceId, data: BoardViewsUpdate, account: CurrentAccount) -> Project:
+    project = await run_in_threadpool(projects.update_board_views, project_id, account.id, data.enabled_views)
+    await notify_project_updated(project_id)
+    return _project(project, ProjectRole.OWNER)
 
 
 @router.put("/{project_id}/appearance", dependencies=[Depends(require_app_request)])

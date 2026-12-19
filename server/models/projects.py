@@ -1,6 +1,6 @@
 from enum import StrEnum
 
-from sqlalchemy import BigInteger, Enum, ForeignKey, Identity, String
+from sqlalchemy import JSON, BigInteger, Enum, ForeignKey, Identity, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
@@ -27,12 +27,28 @@ class BackgroundImage(Base):
     content: Mapped[bytes]
 
 
+class BoardView(StrEnum):
+    KANBAN = "kanban"
+    SCRUM = "scrum"
+    CALENDAR = "calendar"
+    TIMELINE = "timeline"
+    STATS = "stats"
+
+
+class ProjectBoardViews(Base):
+    __tablename__ = "project_board_views"
+
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    enabled: Mapped[list[str]] = mapped_column(JSON)
+
+
 class ProjectRecord(Base):
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
     appearance: Mapped[ProjectAppearance | None] = relationship(lazy="joined")
+    board_views: Mapped[ProjectBoardViews | None] = relationship(lazy="joined")
 
 
 class ProjectMembership(Base):

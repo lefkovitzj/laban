@@ -1,8 +1,9 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from models import ProjectRole
+from models.projects import BoardView
 
 
 class ProjectInput(BaseModel):
@@ -26,7 +27,21 @@ class AppearanceUpdate(Appearance, BackgroundUpload):
     pass
 
 
+class BoardViewsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled_views: set[BoardView]
+
+    @field_validator("enabled_views")
+    @classmethod
+    def require_workflow_view(cls, enabled: set[BoardView]) -> set[BoardView]:
+        if not enabled.intersection({BoardView.KANBAN, BoardView.SCRUM}):
+            raise ValueError("Enable Kanban or Scrum, or both.")
+        return enabled
+
+
 class Project(ProjectInput, Appearance):
+    enabled_views: list[BoardView]
     id: int
     role: ProjectRole
 

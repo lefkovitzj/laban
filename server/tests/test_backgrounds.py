@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from main import app
 from models import AccountRecord, Base, ProjectMembership, ProjectRecord, ProjectRole
-from models.projects import BackgroundImage, ProjectAppearance
+from models.projects import BackgroundImage, ProjectAppearance, ProjectBoardViews
 from services import backgrounds, boards, projects
 
 client = TestClient(app)
@@ -36,6 +36,7 @@ def workspace(monkeypatch):
         ProjectRecord,
         ProjectMembership,
         ProjectAppearance,
+        ProjectBoardViews,
         BackgroundImage,
     ]
     Base.metadata.create_all(engine, tables=[table.__table__ for table in tables])

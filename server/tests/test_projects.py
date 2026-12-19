@@ -5,11 +5,13 @@ from fastapi.testclient import TestClient
 
 from main import app
 from models import AccountRecord, ProjectMembership, ProjectRecord, ProjectRole
+from models.projects import ProjectBoardViews
 from services import projects
 
 client = TestClient(app)
 HEADERS = {"X-Laban-Request": "1"}
 ACCOUNT = AccountRecord(id=7, email="owner@example.com", display_name="Owner", password_hash="unused")
+ALL_VIEWS = ["kanban", "scrum", "calendar", "timeline", "stats"]
 PROJECT = ProjectRecord(id=23, name="Shared work")
 
 
@@ -22,7 +24,7 @@ def test_project_creation_uses_the_authenticated_account():
 
     create.assert_called_once_with(7, "Shared work")
     assert response.status_code == 201
-    assert response.json() == {"id": 23, "name": "Shared work", "theme": "olive", "background_image_key": None, "role": "owner"}
+    assert response.json() == {"id": 23, "name": "Shared work", "theme": "olive", "background_image_key": None, "enabled_views": ALL_VIEWS, "role": "owner"}
     assert response.headers["cache-control"] == "no-store"
 
 
@@ -56,7 +58,7 @@ def test_project_list_includes_the_callers_role():
         response = client.get("/api/projects")
 
     list_projects.assert_called_once_with(7)
-    assert response.json() == [{"id": 23, "name": "Shared work", "theme": "olive", "background_image_key": None, "role": "member"}]
+    assert response.json() == [{"id": 23, "name": "Shared work", "theme": "olive", "background_image_key": None, "enabled_views": ALL_VIEWS, "role": "member"}]
 
 
 @pytest.mark.parametrize(
@@ -66,6 +68,7 @@ def test_project_list_includes_the_callers_role():
         ("GET", "/api/projects/23", None),
         ("POST", "/api/projects", {"name": "Work"}),
         ("PATCH", "/api/projects/23", {"name": "New"}),
+        ("PUT", "/api/projects/23/views", {"enabled_views": ["kanban"]}),
         ("GET", "/api/projects/23/members", None),
         ("PATCH", "/api/projects/23/members/7", {"role": "member"}),
         ("DELETE", "/api/projects/23/members/7", None),
@@ -143,3 +146,61 @@ def test_role_changes_refresh_project_permissions_on_connected_devices():
     assert response.status_code == 204
     change.assert_called_once_with(23, 7, 8, ProjectRole.MEMBER)
     notify.assert_awaited_once_with(23)
+
+
+@pytest.mark.parametrize("enabled", [[], ["stats"], ["calendar"], ["timeline"], ["calendar", "timeline", "stats"], ["kanban", "unknown"], ["activity"], ["settings"]])
+def test_board_views_require_kanban_or_scrum(enabled):
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.projects.update_board_views") as update,
+    ):
+        response = client.put("/api/projects/23/views", json={"enabled_views": enabled}, headers=HEADERS)
+
+    assert response.status_code == 422
+    update.assert_not_called()
+
+
+def test_board_views_save_in_navigation_order_and_notify_members():
+    project = ProjectRecord(id=23, name="Shared work")
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.projects.sessions.begin") as begin,
+        patch("services.projects.lock_project_for_owner", return_value=project) as lock,
+        patch("controllers.projects.notify_project_updated") as notify,
+    ):
+        response = client.put(
+            "/api/projects/23/views", json={"enabled_views": ["stats", "scrum"]}, headers=HEADERS
+        )
+
+    lock.assert_called_once_with(begin.return_value.__enter__.return_value, 23, 7)
+    assert response.status_code == 200
+    assert project.board_views.enabled == ["scrum", "stats"]
+    assert response.json()["enabled_views"] == ["scrum", "stats"]
+    notify.assert_awaited_once_with(23)
+
+
+@pytest.mark.parametrize("access, status", [(None, 404), ((PROJECT, ProjectRole.MEMBER), 403)])
+def test_only_project_owners_can_choose_board_views(access, status):
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.projects.sessions.begin") as begin,
+        patch("controllers.projects.notify_project_updated") as notify,
+    ):
+        session = begin.return_value.__enter__.return_value
+        session.execute.return_value.one_or_none.return_value = access
+        response = client.put("/api/projects/23/views", json={"enabled_views": ["scrum"]}, headers=HEADERS)
+
+    assert response.status_code == status
+    notify.assert_not_awaited()
+
+
+def test_legacy_project_without_kanban_or_scrum_falls_back_to_kanban():
+    project = ProjectRecord(id=23, name="Work", board_views=ProjectBoardViews(enabled=["calendar", "stats"]))
+    with (
+        patch("controllers.authentication.session_account", return_value=ACCOUNT),
+        patch("services.projects.get_project", return_value=(project, ProjectRole.MEMBER)),
+    ):
+        response = client.get("/api/projects/23")
+
+    assert response.json()["enabled_views"] == ["kanban", "calendar", "stats"]
+    assert project.board_views.enabled == ["calendar", "stats"]

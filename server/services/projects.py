@@ -12,6 +12,7 @@ from models import (
     ProjectRole,
 )
 from models.cards import CardAssignment
+from models.projects import BoardView, ProjectBoardViews
 
 from .galeed import record, snapshot
 
@@ -104,6 +105,15 @@ def rename_project(project_id: int, account_id: int, name: str) -> tuple[Project
         project = lock_project_for_owner(session, project_id, account_id)
         project.name = name
     return project, ProjectRole.OWNER
+
+
+def update_board_views(project_id: int, account_id: int, enabled: set[BoardView]) -> ProjectRecord:
+    with sessions.begin() as session:
+        project = lock_project_for_owner(session, project_id, account_id)
+        if project.board_views is None:
+            project.board_views = ProjectBoardViews()
+        project.board_views.enabled = [view.value for view in BoardView if view in enabled]
+    return project
 
 
 def list_members(project_id: int, account_id: int) -> list[tuple[AccountRecord, ProjectRole]]:
