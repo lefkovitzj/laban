@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
+import { appearanceProps } from "./Appearance.jsx";
 import Cards, { Activity } from "./Cards.jsx";
 import BoardForm from "./BoardForm.jsx";
-import { workspacePath } from "./useWorkspaceRoute.js";
+import { boardSettingsPath, workspacePath } from "./useWorkspaceRoute.js";
 import { api } from "./api.js";
 
 export function useBoards({ projectId, route, revision = 0, membershipRevision = 0 }) {
@@ -10,7 +11,7 @@ export function useBoards({ projectId, route, revision = 0, membershipRevision =
   const [selectedId, setSelectedId] = useState(route?.boardId ?? null);
   const [loadError, setLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [panel, setPanel] = useState(route?.view ?? null);
+  const [panel, setPanel] = useState(route?.settings ? "settings" : route?.view ?? null);
   const [saving, setSaving] = useState(false);
   const boardLoad = useRef(null);
   const board = selectedId == null ? boards?.[0] : boards?.find((entry) => entry.id === selectedId);
@@ -69,13 +70,18 @@ export function useBoards({ projectId, route, revision = 0, membershipRevision =
     setSelectedId(id);
   }
 
+  function leaveSettings() {
+    if (route?.settings) route.navigate(workspacePath(projectId, route.boardId, null, route.view), true);
+    setPanel(route?.view ?? null);
+  }
+
   function reload() {
     setLoadError("");
-    setPanel(route?.view ?? null);
+    leaveSettings();
     setLoadAttempt((current) => current + 1);
   }
 
-  return { boards, board, route, missingBoard, loadError, panel, setPanel, saving, saveBoard, openBoard, reload };
+  return { boards, board, route, missingBoard, loadError, panel, setPanel, saving, saveBoard, openBoard, leaveSettings, reload };
 }
 
 export function BoardNavigation({ workspace, active, onOpen }) {
@@ -98,20 +104,35 @@ export function BoardNavigation({ workspace, active, onOpen }) {
   );
 }
 
-export default function Boards({ projectName, workspace, accountId }) {
-  const { boards, board, route, missingBoard, openBoard, loadError, panel, setPanel, saving, saveBoard, reload } = workspace;
-  const creating = panel === "create";
+export default function Boards({ project, workspace, accountId }) {
+  const projectName = project.name;
+  const { boards, board, route, missingBoard, openBoard, loadError, panel, setPanel, saving, saveBoard, leaveSettings, reload } = workspace;
+  const owner = project.role === "owner";
+  const creating = owner && panel === "create";
+
+  useEffect(() => {
+    if (!owner && (route?.settings || panel === "settings" || panel === "create")) leaveSettings();
+  }, [owner, panel, route?.settings, leaveSettings]);
+
+  function openPanel(next) {
+    if (next === "settings") {
+      route.navigate(boardSettingsPath(project.id, board.id, route.view));
+    } else if (route?.settings) {
+      route.navigate(workspacePath(project.id, board.id, null, route.view));
+    }
+    setPanel(next);
+  }
   const title = creating ? "Create board" : board?.name ?? projectName;
 
   return (
-    <section aria-labelledby="active-board-title">
-      <header className="workspace-hero" data-theme={creating ? undefined : board?.theme}>
+    <section {...appearanceProps(project, creating ? null : board)} aria-labelledby="active-board-title">
+      <header className="workspace-hero" data-theme={creating ? project.theme : board?.theme ?? project.theme}>
         <div className="min-w-0">
           {(board || creating) && <p className="muted">{projectName}</p>}
           <h2 id="active-board-title">{title}</h2>
         </div>
-        {boards && !creating && (
-          <button className="button button-primary" disabled={saving} onClick={() => setPanel("create")}>
+        {owner && boards && !creating && (
+          <button className="button button-primary" disabled={saving} onClick={() => openPanel("create")}>
             <span aria-hidden="true">+</span> New board
           </button>
         )}
@@ -127,7 +148,7 @@ export default function Boards({ projectName, workspace, accountId }) {
       {boards?.length === 0 && !missingBoard && !creating && <p className="surface workspace-section muted">No boards yet.</p>}
       {creating ? (
         <div className="surface workspace-section">
-          <BoardForm onSave={saveBoard} onCancel={() => setPanel(route?.view ?? null)} saving={saving} />
+          <BoardForm project={project} onSave={saveBoard} onCancel={() => setPanel(route?.view ?? null)} saving={saving} />
         </div>
       ) : board && (
         <>
@@ -143,13 +164,15 @@ export default function Boards({ projectName, workspace, accountId }) {
             <button aria-current={panel === "stats" ? "page" : undefined} disabled={saving}
               onClick={() => openBoard(board.id, "stats")}>Stats</button>
             <button aria-current={panel === "activity" ? "page" : undefined}
-              onClick={() => setPanel("activity")}>Project activity</button>
-            <button aria-current={panel === "settings" ? "page" : undefined} disabled={saving}
-              onClick={() => setPanel("settings")}>Board settings</button>
+              onClick={() => openPanel("activity")}>Project activity</button>
+            {owner && (
+              <button aria-current={panel === "settings" ? "page" : undefined} disabled={saving}
+                onClick={() => openPanel("settings")}>Board settings</button>
+            )}
           </nav>
-          {panel === "settings" ? (
+          {owner && panel === "settings" ? (
             <div className="surface">
-              <BoardForm key={board.id} board={board} saving={saving} onCancel={() => setPanel(route?.view ?? null)}
+              <BoardForm project={project} key={board.id} board={board} saving={saving} onCancel={leaveSettings}
                 onReload={reload} onSave={(data) => saveBoard(data, board.id)} />
             </div>
           ) : panel === "activity" ? (

@@ -126,3 +126,44 @@ test("sends and revokes an invitation from project settings", async () => {
   await screen.findByText("No pending project invitations.");
   expect(fetchApi).toHaveBeenCalledWith("/api/projects/23/invitations/9", expect.objectContaining({ method: "DELETE" }));
 });
+
+test("saves a project theme and background, with independent board overrides", async () => {
+  const key = "a".repeat(32);
+  const other = "b".repeat(32);
+  const fetchApi = vi.fn(async (path, options) => {
+    if (path === "/api/projects") return Response.json([ownedProject]);
+    if (path === "/api/projects/23/appearance") {
+      return Response.json({ ...ownedProject, theme: "clay", background_image_key: key });
+    }
+    if (path === "/api/projects/23/boards") return Response.json([
+      { id: 31, name: "Weekly", project_id: 23, columns: [] },
+      { id: 32, name: "Personal", project_id: 23, columns: [], theme: "slate", background_image_key: other },
+    ]);
+    return Response.json([]);
+  });
+  vi.stubGlobal("fetch", fetchApi);
+  render(<Projects accountId={owner.id} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Project settings" }));
+  fireEvent.change(screen.getByLabelText("Project theme"), { target: { value: "clay" } });
+  const input = screen.getByLabelText("Background image");
+  fireEvent.change(input, { target: { files: [new File(["bad"], "bad.svg", { type: "image/svg+xml" })] } });
+  expect(screen.getByRole("alert").textContent).toContain("JPEG");
+  fireEvent.change(input, { target: { files: [new File(["data"], "sky.jpg", { type: "image/jpeg" })] } });
+  await screen.findByText("Remove background");
+  fireEvent.click(screen.getByText("Save appearance"));
+  await screen.findByText("Appearance saved");
+  expect(fetchApi).toHaveBeenCalledWith("/api/projects/23/appearance", expect.objectContaining({
+    method: "PUT", body: JSON.stringify({ theme: "clay", background_image_key: null, background_upload: btoa("data") }),
+  }));
+  fireEvent.click(screen.getByText("Back to board"));
+  const weekly = await screen.findByRole("region", { name: "Weekly" });
+  expect(weekly.dataset.theme).toBe("clay");
+  expect(weekly.style.getPropertyValue("--background-image")).toContain("/api/projects/23/backgrounds/" + key);
+  fireEvent.click(screen.getByRole("button", { name: "Personal" }));
+  const personal = screen.getByRole("region", { name: "Personal" });
+  expect(personal.dataset.theme).toBe("slate");
+  expect(personal.style.getPropertyValue("--background-image")).toContain(other);
+  fireEvent.click(screen.getByText("Board settings"));
+  fireEvent.click(screen.getByText("Use project background"));
+  expect(document.querySelector(".appearance-preview").style.getPropertyValue("--background-image")).toContain(key);
+});

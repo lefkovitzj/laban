@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { appearanceProps } from "./Appearance.jsx";
 import Boards, { BoardNavigation, useBoards } from "./Boards.jsx";
 import ProjectSettings from "./ProjectSettings.jsx";
 import useWorkspaceRoute, { workspacePath } from "./useWorkspaceRoute.js";
@@ -168,7 +169,7 @@ function ProjectWorkspace({
       <main id="workspace" className="workspace-content">
         {pageContent ?? (selected ? (
           showSettings ? (
-            <section aria-labelledby="project-settings-page">
+            <section {...appearanceProps(selected)} aria-labelledby="project-settings-page">
               <header className="workspace-hero">
                 <div>
                   <p className="muted">{selected.name}</p>
@@ -184,7 +185,7 @@ function ProjectWorkspace({
                 onAccessRemoved={onAccessRemoved} />
             </section>
           ) : (
-            <Boards accountId={accountId} projectName={selected.name} workspace={workspace} />
+            <Boards accountId={accountId} project={selected} workspace={workspace} />
           )
         ) : (
           <section className="workspace-hero" aria-labelledby="empty-workspace-title">

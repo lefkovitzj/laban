@@ -20,9 +20,9 @@ afterEach(() => {
   delete HTMLDialogElement.prototype.close;
 });
 
-function mount(path) {
+function mount(path, role = "member") {
   history.replaceState(null, "", path);
-  const projects = [{ id: 23, name: "Home" }, { id: 24, name: "Work" }];
+  const projects = [{ id: 23, name: "Home" }, { id: 24, name: "Work", role }];
   const columns = [{ id: 1, name: "Doing" }];
   const boards = [{ id: 31, project_id: 24, name: "First", columns },
     { id: 32, project_id: 24, name: "Release", columns }];
@@ -102,4 +102,34 @@ test("failed Back autosave restores the card URL and preserves the draft", async
   await screen.findByText("Offline");
   await waitFor(() => expect(location.pathname).toBe(cardPath));
   expect(screen.getByLabelText("Title").value).toBe("Revised");
+});
+
+test("an owner can open board settings directly and cancel to the same board", async () => {
+  mount(boardPath + "/settings", "owner");
+  expect((await screen.findByLabelText("Board name")).value).toBe("Release");
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(location.pathname).toBe(boardPath);
+  expect(screen.getByText("Kanban").getAttribute("aria-current")).toBe("page");
+});
+
+test("board settings preserve the selected view through Back, Forward and Cancel", async () => {
+  mount(boardPath + "?view=scrum", "owner");
+  fireEvent.click(await screen.findByRole("button", { name: "Board settings" }));
+  expect(location.pathname + location.search).toBe(boardPath + "/settings?view=scrum");
+  history.back();
+  await screen.findByText("Review");
+  expect(location.pathname + location.search).toBe(boardPath + "?view=scrum");
+  history.forward();
+  await screen.findByLabelText("Board name");
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(location.pathname + location.search).toBe(boardPath + "?view=scrum");
+  expect(screen.getByText("Scrum").getAttribute("aria-current")).toBe("page");
+});
+
+test("a member following a settings link lands on the requested board without controls", async () => {
+  mount(boardPath + "/settings");
+  await screen.findByText("Review");
+  expect(location.pathname).toBe(boardPath);
+  expect(screen.queryByText("Board settings")).toBeNull();
+  expect(screen.queryByLabelText("Board name")).toBeNull();
 });

@@ -3,11 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const views = new Set(["scrum", "calendar", "timeline", "stats"]);
 
 function readRoute() {
-  const match = location.pathname.match(/^\/projects\/(\d+)(?:\/boards\/(\d+)(?:\/cards\/(\d+))?)?\/?$/);
+  const match = location.pathname.match(/^\/projects\/(\d+)(?:\/boards\/(\d+)(?:\/cards\/(\d+)|\/(settings))?)?\/?$/);
   const view = new URLSearchParams(location.search).get("view");
   return {
     projectId: match ? Number(match[1]) : null,
     boardId: match?.[2] ? Number(match[2]) : null,
+    settings: Boolean(match?.[4]),
     cardId: match?.[3] ? Number(match[3]) : null,
     view: views.has(view) ? view : null,
     path: location.pathname + location.search,
@@ -20,6 +21,11 @@ export function workspacePath(projectId, boardId, cardId, view) {
   if (cardId) path += `/cards/${cardId}`;
   if (views.has(view)) path += `?view=${view}`;
   return path;
+}
+
+export function boardSettingsPath(projectId, boardId, view) {
+  const path = workspacePath(projectId, boardId) + "/settings";
+  return views.has(view) ? path + `?view=${view}` : path;
 }
 
 export default function useWorkspaceRoute(onShowWorkspace) {

@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import Projects from "./Projects.jsx";
 
-const project = { id: 23, name: "Shared work", role: "member" };
+const project = { id: 23, name: "Shared work", role: "owner" };
 const boardsPath = "/api/projects/23/boards";
 
 function board(id, name, names = []) {
@@ -31,7 +31,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("a project member can create a board with the default columns", async () => {
+test("a project owner can create a board with the default columns", async () => {
   const fetchApi = vi.fn().mockImplementation(async (path, options) => {
     if (path === "/api/projects") return Response.json([project]);
     if (path === boardsPath && options.method === "GET") return Response.json([]);
@@ -123,7 +123,9 @@ test("updates a board's settings and ordered columns without changing retained I
   expect(settings.getByLabelText("Board name").value).toBe("Weekly work");
   fireEvent.change(settings.getByLabelText("Board name"), { target: { value: "Next week" } });
   fireEvent.change(settings.getByLabelText("Board theme"), { target: { value: "slate" } });
-  fireEvent.change(settings.getByLabelText("Background image key"), { target: { value: "workshop" } });
+  const file = new File(["image"], "workshop.png", { type: "image/png" });
+  fireEvent.change(settings.getByLabelText("Background image"), { target: { files: [file] } });
+  await settings.findByText("Use project background");
   fireEvent.change(settings.getByLabelText("Google Calendar publishing"), { target: { value: "disabled" } });
   fireEvent.click(settings.getByRole("button", { name: "Remove column 1" }));
   fireEvent.change(settings.getByLabelText("Column 1 name"), { target: { value: "Review" } });
@@ -146,7 +148,8 @@ test("updates a board's settings and ordered columns without changing retained I
     body: JSON.stringify({
       name: "Next week",
       theme: "slate",
-      background_image_key: "workshop",
+      background_image_key: null,
+      background_upload: btoa("image"),
       publish_to_google_calendar: false,
       settings_version: savedBoard.settings_version,
       columns: [
@@ -203,6 +206,8 @@ test("keeps a board draft when creation fails and only shows boards for the sele
   expect(screen.getByLabelText("Board name").value).toBe("Draft");
   fireEvent.click(screen.getByRole("button", { name: "Studio" }));
   await screen.findByRole("region", { name: "Studio jobs" });
+  expect(screen.queryByRole("button", { name: "New board" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Board settings" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Weekly work" })).toBeNull();
 });
 

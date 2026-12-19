@@ -217,7 +217,7 @@ test("shows remote column additions and removals in open settings while preservi
   };
   vi.stubGlobal("fetch", vi.fn().mockImplementation(async (path) => {
     if (path === "/api/auth/me") return Response.json({ id: 2, display_name: "Alice" });
-    if (path === "/api/projects") return Response.json([{ id: 23, name: "Shared work", role: "member" }]);
+    if (path === "/api/projects") return Response.json([{ id: 23, name: "Shared work", role: "owner" }]);
     if (path === "/api/invitations") return Response.json([]);
     if (path === boardsPath) return Response.json([board]);
     return new Response(null, { status: 200 });
@@ -255,7 +255,7 @@ test("a board creation event during a save cannot overwrite the saved board with
   let olderReadSignal;
   vi.stubGlobal("fetch", vi.fn().mockImplementation(async (path, options) => {
     if (path === "/api/auth/me") return Response.json({ id: 2, display_name: "Alice" });
-    if (path === "/api/projects") return Response.json([{ id: 23, name: "Shared work", role: "member" }]);
+    if (path === "/api/projects") return Response.json([{ id: 23, name: "Shared work", role: "owner" }]);
     if (path === "/api/invitations") return Response.json([]);
     if (path !== boardsPath) return new Response(null, { status: 200 });
     if (options.method === "POST") {
@@ -281,4 +281,28 @@ test("a board creation event during a save cannot overwrite the saved board with
   await act(async () => finishOlderRead(Response.json([])));
   expect(screen.getByRole("region", { name: "This week" })).toBeTruthy();
   expect(screen.getAllByRole("button", { name: "This week" })).toHaveLength(1);
+});
+
+test("a role downgrade closes board settings while keeping cards accessible", async () => {
+  let role = "owner";
+  const board = { id: 31, project_id: 23, name: "Weekly", columns: [{ id: 1, name: "Queue" }] };
+  vi.stubGlobal("fetch", vi.fn(async (path) => {
+    if (path === "/api/auth/me") return Response.json({ id: 2, display_name: "Alice" });
+    if (path === "/api/projects") return Response.json([{ id: 23, name: "Work", role }]);
+    if (path === "/api/projects/23/boards") return Response.json([board]);
+    return Response.json([]);
+  }));
+
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Board settings" }));
+  expect(screen.getByLabelText("Background image")).toBeTruthy();
+  role = "member";
+  await act(async () => socket.callbacks.get("projects:updated")({ projectId: 23 }));
+  expect(screen.queryByRole("button", { name: "New board" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Board settings" })).toBeNull();
+  expect(screen.queryByLabelText("Background image")).toBeNull();
+  expect(screen.queryByLabelText("Board theme")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Project settings" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Kanban" }));
+  expect(screen.getByText("+ Add card")).toBeTruthy();
 });

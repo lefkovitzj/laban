@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { ProjectAppearance } from "./Appearance.jsx";
 import ProjectInvitations from "./ProjectInvitations.jsx";
 import { api } from "./api.js";
 
@@ -122,6 +123,7 @@ export default function ProjectSettings({
           </button>
         </form>
       </section>
+      <ProjectAppearance project={project} onProjectUpdated={onProjectUpdated} />
       <section className="surface" aria-labelledby="project-access-title">
         <h3 id="project-access-title" className="text-xl font-semibold">Project access</h3>
         {memberError && <p className="mt-3" role="alert">{memberError}</p>}

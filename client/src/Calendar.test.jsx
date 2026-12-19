@@ -12,7 +12,7 @@ const card = { id: 1, version: 1, column_id: 41, title: "Draft", position: 0, du
 
 function Workspace() {
   const workspace = useBoards({ projectId: 23 });
-  return <Boards workspace={workspace} projectName="Work" />;
+  return <Boards workspace={workspace} project={{ id: 23, name: "Work" }} />;
 }
 
 beforeEach(() => {

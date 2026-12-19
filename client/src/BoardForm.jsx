@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import { AppearanceFields, appearanceData } from "./Appearance.jsx";
+
 const inputClass = "field min-w-0";
 const buttonClass = "button";
 const defaultColumns = [
@@ -93,7 +95,7 @@ export default function BoardForm({ board, ...props }) {
     onEdit={() => setDraftVersion((version) => version ?? board?.settings_version)} {...props} />;
 }
 
-function BoardFields({ board, nameInput, onEdit, onSave, onCancel, onReload, saving }) {
+function BoardFields({ project, board, nameInput, onEdit, onSave, onCancel, onReload, saving }) {
   const [initialBoard] = useState(board);
   const [columns, setColumns] = useState(() => board ? board.columns.map((column) => ({
     id: column.id,
@@ -103,17 +105,18 @@ function BoardFields({ board, nameInput, onEdit, onSave, onCancel, onReload, sav
     is_completion: column.is_completion,
   })) : defaultColumns);
   const [error, setError] = useState(null);
+  const [reading, setReading] = useState(false);
   const creating = !board;
   const calendarChoice = initialBoard?.publish_to_google_calendar;
 
   async function submit(event) {
     event.preventDefault();
+    if (reading) return;
     const fields = new FormData(event.currentTarget);
     const calendar = fields.get("calendar");
     const settings = {
       name: fields.get("name").trim(),
-      theme: fields.get("theme") || null,
-      background_image_key: fields.get("background").trim() || null,
+      ...appearanceData(fields),
       publish_to_google_calendar: calendar === "" ? null : calendar === "enabled",
     };
     setError(null);
@@ -142,16 +145,7 @@ function BoardFields({ board, nameInput, onEdit, onSave, onCancel, onReload, sav
           onEdit();
           setColumns(updated);
         }} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1">
-            Board theme
-            <select className={inputClass} name="theme" defaultValue={initialBoard?.theme ?? ""}>
-              <option value="">Inherit from project</option>
-              <option value="olive">Olive</option>
-              <option value="slate">Slate</option>
-              <option value="clay">Clay</option>
-            </select>
-          </label>
+        <AppearanceFields project={project} board={initialBoard ?? {}} onReading={setReading} onEdit={onEdit} />
           <label className="grid gap-1">
             Google Calendar publishing
             <select className={inputClass} name="calendar" defaultValue={
@@ -162,16 +156,10 @@ function BoardFields({ board, nameInput, onEdit, onSave, onCancel, onReload, sav
               <option value="disabled">Disabled</option>
             </select>
           </label>
-        </div>
-        <label className="grid gap-1">
-          Background image key
-          <input className={inputClass} name="background" defaultValue={initialBoard?.background_image_key ?? ""}
-            placeholder="Inherit from project" maxLength={128} />
-        </label>
-        <p className="text-sm muted">Appearance and calendar publishing take effect when those features are available.</p>
+        <p className="text-sm muted">Calendar publishing takes effect when available.</p>
         {error && <p role="alert">{error.message}</p>}
         <div className="flex flex-wrap gap-2">
-          <button className="button button-primary">
+          <button className="button button-primary" disabled={reading}>
             {saving ? "Saving…" : creating ? "Create board" : "Save board settings"}
           </button>
           <button type="button" className={buttonClass} onClick={onCancel}>Cancel</button>
